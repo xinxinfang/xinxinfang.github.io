@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Outfit sheet</title>
+<style>body{margin:0;background:#f1ebdb}canvas{display:block}</style>
+<canvas id="sheet" width="1760" height="1440"></canvas>
+<script type="module">
+  import { alpacaSprites, drawAlpaca } from '../js/alpaca.js';
+  import { idle } from '../js/gaits.js';
+  import { OUTFITS, PROPS } from '../js/outfits.js';
+  import { TRICKS } from '../js/tricks.js';
+  const ctx = document.getElementById('sheet').getContext('2d');
+  const fleeces = ['cream', 'cobalt', 'fawn', 'cream', 'rose', 'cobalt', 'lilac', 'cream', 'fawn', 'cream', 'cream', 'lilac', 'cobalt', 'fawn'];
+  const standing = [...OUTFITS, PROPS.popper, PROPS.panflute, PROPS.partyHat].map((wear) => ({ wear, pose: { ...idle(0), clock: 0.1 } }));
+  const guitar = [0.9, 1.15, 3.6, 4].map((time) => ({ wear: PROPS.guitar, pose: TRICKS.guitar.pose(time) }));
+  [...standing, ...guitar].forEach(({ wear, pose }, i) => {
+    ctx.save();
+    ctx.translate(160 + (i % 5) * 350, 460 + Math.floor(i / 5) * 480);
+    ctx.scale(2, 2);
+    drawAlpaca(ctx, alpacaSprites({ fleece: fleeces[i], seed: 4 + i, resolution: 5 }), pose, wear);
+    ctx.restore();
+  });
+</script>

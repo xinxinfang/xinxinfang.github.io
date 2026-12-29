@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Engraving studio</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=block">
+<style>
+  body { margin: 1rem; background: #f1ebdb; font: 1rem Newsreader, Georgia, serif; }
+  canvas { display: block; max-width: 100%; margin-top: 1rem; }
+</style>
+<nav id="menu"></nav>
+<canvas id="sheet"></canvas>
+<script type="module">
+  import * as plates from './plates.js';
+  import * as scenes from './scenes.js';
+
+  const drawings = { ...scenes, ...plates };
+  const sheet = document.getElementById('sheet');
+
+  const draw = async (name) => {
+    await document.fonts.load('500 74px Newsreader');
+    drawings[name](sheet);
+    return new Promise((done) => sheet.toBlob(done, 'image/png'));
+  };
+
+  const save = async (name) => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await draw(name));
+    link.download = `${name}.png`;
+    link.click();
+  };
+
+  Object.keys(drawings).forEach((name) => {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.addEventListener('click', () => save(name));
+    document.getElementById('menu').append(button, ' ');
+  });
+
+  window.render = async (name) => {
+    const bytes = new Uint8Array(await (await draw(name)).arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    return btoa(text);
+  };
+  window.ready = true;
+</script>
+</html>

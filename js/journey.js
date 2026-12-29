@@ -1,0 +1,109 @@
+import { footpath } from './valley.js';
+
+export const STOPS = ['home', 'projects', 'experience', 'elsewhere'];
+const FADE_OUT = 160;
+
+export const stopAt = (url) => {
+  const { origin, pathname } = new URL(url, window.location.href);
+  if (origin !== window.location.origin) return undefined;
+  const place = pathname.replace(/(index\.html)?$/, '').split('/').filter(Boolean);
+  if (!place.length) return 'home';
+  return place.length === 1 ? STOPS.slice(1).find((stop) => stop === place[0]) : undefined;
+};
+
+const addressOf = (stop) => (stop === 'home' ? '/' : `/${stop}/`);
+
+export class Journey {
+  constructor({ herd, guide, still }) {
+    Object.assign(this, { herd, guide, still, pages: new Map(), trip: 0 });
+    this.stop = document.body.dataset.stop;
+    guide.place(this.stop);
+    this.watchFlags(document.querySelector('main'));
+    document.addEventListener('click', (event) => this.follow(event));
+    window.addEventListener('popstate', () => this.go(stopAt(window.location.href)));
+    document.fonts.ready.then(() => this.pitchFlags());
+  }
+
+  prefetch() {
+    STOPS.forEach((stop) => this.load(stop));
+  }
+
+  load(stop) {
+    if (!this.pages.has(stop)) {
+      const page = fetch(addressOf(stop)).then(async (reply) => {
+        if (!reply.ok) throw new Error(`${reply.status}`);
+        return new DOMParser().parseFromString(await reply.text(), 'text/html');
+      });
+      page.catch(() => this.pages.delete(stop));
+      this.pages.set(stop, page);
+    }
+    return this.pages.get(stop);
+  }
+
+  follow(event) {
+    const link = event.target.closest('a[href]');
+    if (!link || link.target || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const stop = stopAt(link.href);
+    if (!stop) return;
+    event.preventDefault();
+    if (stop === this.stop) return;
+    window.history.pushState(null, '', addressOf(stop));
+    this.go(stop);
+  }
+
+  async go(stop) {
+    if (stop === this.stop) return;
+    this.trip += 1;
+    const { trip } = this;
+    const legs = Math.abs(STOPS.indexOf(stop) - STOPS.indexOf(this.stop));
+    const seconds = this.still ? 0 : 0.9 + legs * 0.35;
+    this.stop = stop;
+    const old = document.querySelector('main');
+    const leaving = old.animate({ opacity: 0 }, { duration: this.still ? 0 : FADE_OUT, easing: 'ease-out', fill: 'forwards' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    document.body.dataset.stop = stop;
+    this.herd.travel(seconds);
+    this.guide.walk(stop, seconds);
+    document.querySelectorAll('.trail a').forEach((link) => {
+      if (stopAt(link.href) === stop) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    try {
+      const [page] = await Promise.all([this.load(stop), leaving.finished]);
+      if (trip === this.trip) this.arrive(page, seconds);
+    } catch {
+      if (trip === this.trip) window.location.assign(addressOf(stop));
+    }
+  }
+
+  arrive(page, seconds) {
+    const main = document.importNode(page.querySelector('main'), true);
+    main.style.setProperty('--glide', `${Math.max(0, seconds - FADE_OUT / 1000)}s`);
+    main.classList.add('arriving');
+    document.querySelector('main').replaceWith(main);
+    document.title = page.title;
+    this.watchFlags(main);
+    const heading = main.querySelector('h1');
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+
+  watchFlags(main) {
+    this.flagWatch?.disconnect();
+    this.flagWatch = new ResizeObserver(() => this.pitchFlags());
+    this.flagWatch.observe(main);
+  }
+
+  pitchFlags() {
+    const list = document.querySelector('.climb');
+    if (!list) return;
+    const { unit, sceneTop, half, target, canvas } = this.herd;
+    const stage = canvas.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    list.querySelectorAll('li').forEach((row) => {
+      const y = (box.top - stage.top + row.offsetTop) / unit + sceneTop;
+      const x = stage.left + (footpath(y) - target + half) * unit;
+      row.style.setProperty('--reach', `${Math.max(0, box.left - x)}px`);
+    });
+  }
+}

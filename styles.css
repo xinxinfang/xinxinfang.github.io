@@ -399,7 +399,8 @@ main h1:focus {
 
 .doors {
   display: flex;
-  gap: 2rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
   font-size: clamp(1.75rem, 2.6vw, 2.25rem);
 }
 
@@ -701,7 +702,7 @@ main h1:focus {
 
 @media (max-width: 44rem) {
   .tabs a {
-    font-size: 1.0625rem;
+    font-size: clamp(0.8125rem, 4.2vw, 1.0625rem);
   }
 
   .plates,

@@ -218,7 +218,7 @@ const RELIEFS = {
 };
 
 const CLOUDS = [
-  { x: 1090, y: 560, size: 104, seed: 2 },
+  { x: 1090, y: 690, size: 104, seed: 2 },
   { x: 2010, y: 442, size: 82, seed: 6 },
   { x: 3290, y: 520, size: 88, seed: 9 },
   { x: 6150, y: 560, size: 80, seed: 13 },

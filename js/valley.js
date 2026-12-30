@@ -3,6 +3,7 @@ import { clamp, mix } from './ink.js';
 export const VALLEY = { width: 12200, height: 1500, tiles: 4, span: 3200 };
 export const PLAINS = 10600;
 export const PEAK = { x: 3840, summit: 330 };
+export const CAIRNS = [{ x: 3839, y: 330 }, { x: 3911, y: 447 }, { x: 3949, y: 559 }, { x: 4056, y: 692 }, { x: 4141, y: 850 }];
 
 const SKYLINE_STEP = 20;
 const SKYLINE = [

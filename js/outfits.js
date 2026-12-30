@@ -1,4 +1,4 @@
-import { PALETTE } from './ink.js';
+import { PALETTE, smooth } from './ink.js';
 
 const { ink, paper, blush, apricot, butter, sage, aqua, lilac } = PALETTE;
 
@@ -145,19 +145,92 @@ const faces = {
   },
 };
 
+const KNOT = [-16.4, -26.6];
+
+function downhill(ctx) {
+  const { a, b, c, d } = ctx.getTransform();
+  const side = Math.sign(a * d - b * c) || 1;
+  return Math.atan2(-c * side, a * side);
+}
+
+function around([px, py], [x, y], turn) {
+  const [dx, dy] = [x - px, y - py];
+  return [px + dx * Math.cos(turn) - dy * Math.sin(turn), py + dx * Math.sin(turn) + dy * Math.cos(turn)];
+}
+
+function cloth(ctx, path, fill, sprites) {
+  const outline = new Path2D(path);
+  if (!sprites || sprites.tones.dark) {
+    ctx.strokeStyle = paper;
+    ctx.lineWidth = 3.8;
+    ctx.stroke(outline);
+  }
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.stroke(outline);
+  ctx.fillStyle = fill;
+  ctx.fill(outline);
+}
+
+function shadow(ctx, path) {
+  ctx.save();
+  ctx.globalAlpha *= 0.24;
+  ctx.translate(-1.4, 2.8);
+  ctx.fillStyle = ink;
+  ctx.fill(new Path2D(path));
+  ctx.restore();
+}
+
+function tuckIntoWool(ctx, { wool, line, halo, dark }) {
+  const dips = [[-13.4, -30], [-8.6, -26.4], [-2, -24.8], [3.2, -24.4], [9.8, -25.2], [14, -26.4], [18, -30]];
+  const curls = dips.slice(1).map(([x, y], i) => {
+    const [fromX, fromY] = dips[i];
+    const [dx, dy] = [x - fromX, y - fromY];
+    const plump = i % 2 ? 0.86 : 0.7;
+    return `C${fromX - dy * plump - dx * 0.12} ${fromY + dx * plump} ${x - dy * plump + dx * 0.12} ${y + dx * plump} ${x} ${y}`;
+  }).join(' ');
+  ctx.fillStyle = wool;
+  ctx.fill(new Path2D(`M${dips[0]} ${curls} L15 -32 Q2 -29 -11 -33 Z`));
+  strokes(ctx, `M${dips[0]} ${curls}`, dark ? halo : line, dark ? 1 : 1.6);
+}
+
 const necks = {
   bowtie(ctx) {
     shape(ctx, 'M8 -26 L-4 -33 L-4 -18 Z M8 -26 L20 -33 L20 -18 Z', blush);
     shape(ctx, 'M5 -29 L11 -29 L11 -23 L5 -23 Z', paper);
   },
-  bandana(ctx) {
-    shape(ctx, 'M-14 -26 C-4 -19 8 -19 17 -27 L18 -20 C16 -12 12 -4 7 3 C-1 -5 -10 -12 -14 -18 Z', aqua);
+  bandana(ctx, sprites, { drape = 0 } = {}) {
+    const down = downhill(ctx);
+    const lean = down * (1 - smooth(2, Math.PI, Math.abs(down)));
+    const swing = lean * (lean > 0 ? 0.94 : 0.45) + drape;
+    const hung = (x, y, share = 1) => around([9, -20], [x, y], -swing * share);
+    const loose = (x, y) => around(KNOT, [x, y], -lean - drape * 1.5);
+    const tip = hung(16, 14);
+    const bib = `M-15 -27 C-8 -21 6 -18 17.4 -23 C${hung(25, -16, 0.4)} ${hung(25.4, -2, 0.8)} ${tip} C${hung(6, 6, 0.9)} ${hung(-5, -9, 0.4)} -15 -23 Z`;
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (sprites && !sprites.tones.dark) shadow(ctx, bib);
+    cloth(ctx, bib, aqua, sprites);
+    ctx.save();
+    ctx.clip(new Path2D(bib));
+    strokes(ctx, `M${hung(24, 0, 0.8)} L${hung(14, 8)} C${hung(5, 2, 0.9)} ${hung(-5, -12, 0.4)} -16 -26`, paper, 1.3);
     ctx.fillStyle = ink;
-    [[-7, -18], [1, -14], [9, -17], [5, -7]].forEach(([x, y]) => {
+    [[-3, -14, 0.4], [4.5, -9, 0.7], [12, -11, 0.6], [10, -2, 0.9], [17.4, -5, 0.8]].forEach(([x, y, share]) => {
       ctx.beginPath();
-      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      ctx.arc(...hung(x, y, share), 1.45, 0, Math.PI * 2);
       ctx.fill();
     });
+    ctx.restore();
+    strokes(ctx, `M7 -17 Q${hung(11, -12, 0.6)} ${hung(12.6, -6, 0.8)} M14 -18.6 Q${hung(17, -14, 0.5)} ${hung(17, -10, 0.7)}`, ink, 1);
+    cloth(ctx, 'M-16 -30 C-8 -24 6 -22 17.4 -27 C19.4 -25.4 19.4 -22.4 17.8 -20.6 C6 -15.4 -8 -17.6 -16.4 -24 Z', aqua, sprites);
+    strokes(ctx, 'M-11 -25.4 L-7.6 -21.6 M-4 -22.8 L-0.6 -19.4 M4 -22.4 L6.6 -19.2 M11.6 -23.6 L13.2 -20.6', ink, 1);
+    if (sprites) tuckIntoWool(ctx, sprites.tones);
+    [[loose(-29, -21), loose(-25, -12)], [loose(-22, -12), loose(-15, -9)]].forEach(([wide, end]) => {
+      cloth(ctx, `M${KNOT} Q${wide} ${end} Q${around(end, wide, -0.7)} ${KNOT} Z`, aqua, sprites);
+    });
+    cloth(ctx, 'M-19.4 -28.4 C-18 -31.2 -14 -30.6 -13.2 -27.6 C-12.8 -24.8 -15.6 -22.6 -18.2 -23.8 C-20.2 -24.8 -20.4 -26.8 -19.4 -28.4 Z', aqua, sprites);
+    strokes(ctx, 'M-14.6 -29 C-16.6 -28 -17.8 -26.6 -18.2 -24.8 M-13.8 -26.4 C-15 -26 -15.8 -25.2 -16 -24', ink, 1);
   },
   lei(ctx) {
     for (let i = 0; i < 8; i += 1) {

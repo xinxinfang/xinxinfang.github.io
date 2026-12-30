@@ -129,6 +129,8 @@ const ARRIVALS = {
   },
 };
 
+const LANDED = 0.24;
+
 function dressing(outfit, t) {
   return Object.fromEntries(Object.entries(ARRIVALS).map(([slot, move]) => [slot, (ctx, sprites, pose) => {
     const since = t - DRESSING[slot];
@@ -136,7 +138,7 @@ function dressing(outfit, t) {
     ctx.save();
     ctx.globalAlpha *= smooth(0, 0.09, since);
     move(ctx, since);
-    outfit[slot](ctx, sprites, pose);
+    outfit[slot](ctx, since < LANDED ? null : sprites, pose);
     ctx.restore();
   }]));
 }

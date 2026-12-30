@@ -55,6 +55,7 @@ export class Follow {
       head: (pose.head ?? 0) + forward * 0.01 + flesh.y * 0.018,
       ear: (pose.ear ?? 0) + wisps.y * 0.03,
       flop: (pose.flop ?? 0) + trailing * 0.032,
+      drape: clamp(trailing * 0.05 + wisps.y * 0.02, -0.6, 0.6),
       tail: clamp((pose.tail ?? 0) - trailing * 0.04 - wisps.y * 0.045, -0.4, 1.5),
     };
   }

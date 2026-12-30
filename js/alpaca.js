@@ -286,7 +286,7 @@ function drawNeck(ctx, sprite, joints) {
 export function drawNeckAndHead(ctx, sprites, pose, wear = {}) {
   const joints = neckJoints(pose);
   drawNeck(ctx, sprites.neck.over, joints);
-  if (wear.neck) onNeck(ctx, joints, 24, () => wear.neck(ctx, sprites));
+  if (wear.neck) onNeck(ctx, joints, 24, () => wear.neck(ctx, sprites, pose));
   const top = joints.at(-1);
   ctx.save();
   ctx.translate(top.x, top.y);

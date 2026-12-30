@@ -14,7 +14,11 @@ const MOONLIGHT = {
   dyed: (dye) => blend(dye, '#3f4a8c', 0.34),
 };
 
-const RIDGE = (x) => (x > 0 ? x * 1.25 : x * 0.1);
+const tread = (...bends) => (x) => {
+  const next = clamp(bends.findIndex(([at]) => at > x), 1, bends.length - 1);
+  const [[from, high], [to, low]] = [bends[next - 1], bends[next]];
+  return mix(high, low, clamp((x - from) / (to - from))) + 2;
+};
 const SUMMIT = (x) => (x > 0 ? x * 1.2 : x * -1.7);
 
 const MARKERS = [
@@ -23,22 +27,22 @@ const MARKERS = [
     poles: [{ x: 1, tall: 35, lean: 3, bend: 1.5, cloths: [{ kind: 'swallow', dye: butter, trim: blush, reach: 30, drop: 11, at: 1, sway: 0.4 }, { kind: 'strip', dye: aqua, reach: 24, drop: 4, at: 15, sway: 2.6 }] }],
   },
   {
-    seed: 35, ground: RIDGE, middle: -10, size: 12.5, courses: [2, 1, 1, 1], drift: -0.8, chips: 2,
-    poles: [{ x: -11, tall: 23, lean: -4, bend: -1.5, cloths: [{ kind: 'strip', dye: blush, reach: 25, drop: 4.4, at: 0, sway: 1.2 }, { kind: 'strip', dye: butter, reach: 17, drop: 3.6, at: 3, sway: 3.4 }, { kind: 'strip', dye: lilac, reach: 21, drop: 3.6, at: 6, sway: 5.1 }] }],
+    seed: 35, ground: tread([-45, 21], [-25, 18], [-16, 5], [0, 0], [9, -4]), middle: 0, size: 12.5, courses: [2, 1, 1, 1], drift: -0.8, chips: 2,
+    poles: [{ x: -1, tall: 23, lean: -4, bend: -1.5, cloths: [{ kind: 'strip', dye: blush, reach: 25, drop: 4.4, at: 0, sway: 1.2 }, { kind: 'strip', dye: butter, reach: 17, drop: 3.6, at: 3, sway: 3.4 }, { kind: 'strip', dye: lilac, reach: 21, drop: 3.6, at: 6, sway: 5.1 }] }],
   },
   {
-    seed: 71, ground: RIDGE, middle: -20, size: 12, courses: [5, 4, 2, 1], drift: 1.4, chips: 3,
-    poles: [{ x: -23, tall: 38, lean: 8, bend: 3, cloths: [{ kind: 'woven', dye: aqua, trim: blush, reach: 35, drop: 15, at: 1, sway: 5.4 }] }],
+    seed: 71, ground: tread([-50, 26], [-28, 13], [0, 0], [16, -13], [24, -22]), middle: 0, size: 12, courses: [4, 3, 2, 1], drift: 1.4, chips: 3,
+    poles: [{ x: -3, tall: 38, lean: 8, bend: 3, cloths: [{ kind: 'woven', dye: aqua, trim: blush, reach: 35, drop: 15, at: 1, sway: 5.4 }] }],
   },
   {
-    seed: 96, ground: RIDGE, middle: -17, size: 16, courses: [3, 2, 2, 1, 1], drift: -1.6, chips: 1,
-    poles: [{ x: -21, tall: 31, lean: -6, bend: 2.5, cloths: [{ kind: 'point', dye: lilac, trim: butter, reach: 46, drop: 17, at: 1, sway: 2 }] }],
+    seed: 96, ground: tread([-58, 21], [-40, 13], [-20, 10], [0, 0], [20, -10]), middle: 0, size: 16, courses: [3, 2, 2, 1, 1], drift: -1.6, chips: 1,
+    poles: [{ x: -4, tall: 31, lean: -6, bend: 2.5, cloths: [{ kind: 'point', dye: lilac, trim: butter, reach: 46, drop: 17, at: 1, sway: 2 }] }],
   },
   {
-    seed: 143, ground: RIDGE, middle: -29, size: 15, courses: [6, 4, 4, 2, 1], drift: 1.2, chips: 5,
+    seed: 143, ground: tread([-90, 19], [-38, 11], [-21, 8], [0, 0], [32, -7], [43, -14]), middle: 0, size: 15, courses: [5, 4, 3, 2, 1], drift: 1.2, chips: 5,
     poles: [
-      { x: -58, tall: 41, lean: -5, bend: -2, cloths: [] },
-      { x: -24, tall: 44, lean: 6, bend: -3, cloths: [{ kind: 'woven', dye: sage, trim: apricot, reach: 44, drop: 20, at: 1, sway: 0.9 }] },
+      { x: -29, tall: 41, lean: -5, bend: -2, cloths: [] },
+      { x: 5, tall: 44, lean: 6, bend: -3, cloths: [{ kind: 'woven', dye: sage, trim: apricot, reach: 44, drop: 20, at: 1, sway: 0.9 }] },
     ],
     cord: [blush, butter, aqua, apricot],
   },
@@ -119,7 +123,7 @@ function drawStone(pen, stone, look, rand) {
 
 function groundPile(pen, { ground, middle, size, courses }, look, rand) {
   const reach = size * (courses[0] * 0.42 + 0.7);
-  const rock = strand([[-90, 60], [-90, ground(-90)], ...Array.from({ length: 61 }, (_, i) => [i * 2 - 90, ground(i * 2 - 90)]), [30, 60]], true);
+  const rock = strand([[-90, 60], [-90, ground(-90)], ...Array.from({ length: 91 }, (_, i) => [i * 2 - 90, ground(i * 2 - 90)]), [90, 60]], true);
   pen.save();
   pen.clip(rock);
   const shade = pen.createRadialGradient(middle, 0, 0, middle, 0, reach);

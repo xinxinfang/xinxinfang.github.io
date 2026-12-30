@@ -1,6 +1,7 @@
-import { skyline } from './valley.js';
+import { CAIRNS, skyline } from './valley.js';
 
 export const STOPS = ['home', 'experience', 'projects', 'elsewhere'];
+const LEAD_GAP = 12;
 const FADE_OUT = 160;
 const HEADINGS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
@@ -117,10 +118,14 @@ export class Journey {
     const { unit, sceneTop, half, target, canvas } = this.herd;
     const stage = canvas.getBoundingClientRect();
     const box = list.getBoundingClientRect();
-    list.querySelectorAll('li').forEach((row) => {
-      const y = (box.top - stage.top + row.offsetTop) / unit + sceneTop;
-      const x = stage.left + (skyline(y) - target + half) * unit;
-      row.style.setProperty('--reach', `${Math.max(0, box.left - x)}px`);
+    const before = (x) => box.left - stage.left - (x - target + half) * unit;
+    list.querySelectorAll('li').forEach((row, i) => {
+      const { x, y } = CAIRNS[i];
+      const drop = (y - sceneTop) * unit - (box.top - stage.top + row.offsetTop + row.clientTop);
+      const reach = Math.max(0, before(skyline(y) + LEAD_GAP));
+      row.style.setProperty('--back', `${before(x)}px`);
+      row.style.setProperty('--drop', `${drop}px`);
+      row.querySelector('.lead path').setAttribute('d', `M0 0 C${-reach * 0.45} 0 ${-reach * 0.55} ${drop} ${-reach} ${drop}`);
     });
   }
 }

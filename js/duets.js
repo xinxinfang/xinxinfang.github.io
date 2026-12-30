@@ -1,7 +1,7 @@
-import { idle, rear } from './gaits.js';
+import { bounce, idle, rear } from './gaits.js';
 import { PALETTE, PASTELS, clamp, mix, smooth } from './ink.js';
 import { PROPS } from './outfits.js';
-import { confetti, once, puff } from './tricks.js';
+import { confetti, once } from './tricks.js';
 
 const { ink, paper, blush, apricot, butter, aqua, lilac, sage } = PALETTE;
 const hopping = (from, to, t) => (t < from || t > to ? 0 : Math.abs(Math.sin(((t - from) / 0.36) * Math.PI)));
@@ -62,7 +62,10 @@ function tennisPose(t, hits, seconds, cheer) {
     far: { x: 48, y: -112 - joy * 40 },
     near: { x: 50 - wind * 30 + through * 16, y: -106 - wind * 20 - through * 12 - joy * 44 },
     hop: shuffle + through * 12 + joy * 34,
+    shift: up * (through * 7 - wind * 6),
+    arch: up * (wind * 5 - through * 4),
     neck: 0.78 + through * 0.12,
+    bend: up * (through * 0.2 - wind * 0.16),
     head: 0.06 - wind * 0.12 - joy * 0.3,
     grip: up * (0.5 - wind * 1.5 + through * 0.75 - joy * 0.5),
     tail: through * 0.6 + joy,
@@ -80,81 +83,129 @@ function tennisNet(ctx) {
 }
 
 const CATCH_GAP = 430;
-const CATCH = { thrown: 0.85, hit: 1.35, shut: 1.75, rest: 2.15, wobbles: [2.5, 3.1, 3.7], click: 4.3, open: 5.3, out: 5.7, gone: 6.4 };
+const CATCH = {
+  thrown: 0.85, hit: 1.35, shut: 1.95, rest: 2.4, wobbles: [2.7, 3.25, 3.8], click: 4.35,
+  open: 5.2, leap: 5.55, out: 6.05, closed: 6.5, back: 6.55, gone: 7.2,
+};
 const PREY = { x: CATCH_GAP / 2 - 8, y: -122 };
+const HOME_POCKET = { x: 70 - CATCH_GAP / 2, y: -96 };
+const BALL = 20;
+const JUMP_OUT = [[CATCH.leap, CATCH.out + 0.1, 52]];
+const CELEBRATE = [[7.3, 7.68, 26], [7.73, 8.11, 26]];
+
+const throwOf = (t) => ({
+  wind: smooth(0.35, 0.65, t) * (1 - smooth(0.72, 0.86, t)),
+  through: smooth(0.74, 0.86, t) * (1 - smooth(1.1, 1.5, t)),
+});
 
 function throwingHand(t) {
-  const wind = smooth(0.35, 0.65, t) * (1 - smooth(0.72, 0.86, t));
-  const through = smooth(0.74, 0.86, t) * (1 - smooth(1.1, 1.5, t));
+  const { wind, through } = throwOf(t);
   return { x: 50 - wind * 38 + through * 28, y: -112 - wind * 34 - through * 14 };
 }
 
+const springOpen = (since) => (since <= 0 ? 0 : 1 - Math.exp(-since * 9) * Math.cos(since * 13));
+
+function lidOf(t) {
+  if (t < CATCH.rest) return springOpen(t - CATCH.hit) * (1 - smooth(CATCH.shut - 0.16, CATCH.shut, t));
+  return springOpen(t - CATCH.open) * (1 - smooth(CATCH.closed - 0.18, CATCH.closed, t));
+}
+
 function catchBall(t) {
+  const open = lidOf(t);
   if (t < CATCH.thrown) {
     const hand = throwingHand(t);
-    return { x: hand.x - CATCH_GAP / 2, y: hand.y - 16, turn: 0, open: 0 };
+    return { x: hand.x - CATCH_GAP / 2, y: hand.y - 16, turn: 0, open };
   }
   if (t < CATCH.hit) {
     const p = (t - CATCH.thrown) / (CATCH.hit - CATCH.thrown);
-    return { x: mix(76 - CATCH_GAP / 2, PREY.x, p), y: mix(-140, PREY.y, p) - 66 * bow(p), turn: p * Math.PI * 4, open: 0 };
+    return { x: mix(76 - CATCH_GAP / 2, PREY.x, p), y: mix(-140, PREY.y, p) - 66 * bow(p), turn: p * Math.PI * 4, open };
   }
-  if (t < CATCH.shut) return { ...PREY, turn: 0, open: smooth(CATCH.hit, CATCH.hit + 0.08, t) * (1 - smooth(CATCH.shut - 0.1, CATCH.shut, t)) };
+  if (t < CATCH.shut) return { x: PREY.x, y: PREY.y - Math.sin(clamp((t - CATCH.hit) / 0.5) * Math.PI) * 10, turn: 0, open };
   if (t < CATCH.rest) {
     const p = (t - CATCH.shut) / (CATCH.rest - CATCH.shut);
-    const y = p < 0.6 ? mix(PREY.y, -20, (p / 0.6) ** 2) : -20 - 22 * bow((p - 0.6) / 0.4);
-    return { x: PREY.x, y, turn: 0, open: 0 };
+    const y = p < 0.6 ? mix(PREY.y, -BALL, (p / 0.6) ** 2) : -BALL - 22 * bow((p - 0.6) / 0.4);
+    return { x: PREY.x, y, turn: 0, open };
+  }
+  if (t > CATCH.back) {
+    const p = smooth(CATCH.back, CATCH.gone, t);
+    return { x: mix(PREY.x, HOME_POCKET.x, p), y: mix(-BALL, HOME_POCKET.y, p) - 90 * bow(p), turn: -p * Math.PI * 4, open };
   }
   const turn = CATCH.wobbles.reduce((sum, start, i) => {
     const p = clamp((t - start) / 0.42);
-    return sum + Math.sin(p * Math.PI * 2) * 0.5 * (i % 2 ? -1 : 1);
+    return sum + Math.sin(p * Math.PI * 2) * (1 - p * 0.35) * 0.55 * (i % 2 ? -1 : 1);
   }, 0);
-  return { x: PREY.x + turn * 12, y: -20, turn, open: smooth(CATCH.open, CATCH.open + 0.1, t) };
+  return { x: PREY.x + turn * BALL, y: -BALL, turn, open };
 }
 
 function preySize(t) {
-  if (t < CATCH.open) return 1 - smooth(CATCH.hit + 0.02, CATCH.shut - 0.08, t);
-  const p = clamp((t - CATCH.open) / (CATCH.out - CATCH.open));
-  return p + Math.sin(p * Math.PI) * 0.16;
+  if (t < CATCH.open) return 1 - smooth(CATCH.hit + 0.16, CATCH.shut - 0.14, t);
+  return smooth(CATCH.leap - 0.05, CATCH.out - 0.05, t);
+}
+
+function drawShell(ctx, { lid, mouth }) {
+  ink2d(ctx, `M-20 0 A20 20 0 0 ${lid ? 1 : 0} 20 0 Z`, lid ? blush : paper, 2.6);
+  if (lid) ink2d(ctx, 'M-12 -10.5 C-9 -13.8 -5 -15.8 -1 -16', null, 1.6);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, BALL, mouth, 0, 0, Math.PI * 2);
+  ctx.fillStyle = lid ? PALETTE.field : butter;
+  ctx.fill();
+  ctx.lineWidth = mix(4.6, 3, mouth / 7);
+  ctx.stroke();
 }
 
 function drawCatchBall(ctx, t) {
   const { x, y, turn, open } = catchBall(t);
-  const size = 1 - smooth(CATCH.gone - 0.3, CATCH.gone, t);
+  const size = 1 - smooth(CATCH.gone - 0.12, CATCH.gone, t);
   if (size <= 0) return;
+  const mouth = 7 * clamp(open * 1.4);
+  const yaw = clamp(open) * 1.25;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(turn);
   ctx.scale(size, size);
-  const half = (top) => {
-    ctx.save();
-    ctx.rotate(top ? -open * 0.9 : 0);
-    ctx.translate(0, top ? -open * 9 : 0);
-    ink2d(ctx, top ? 'M-20 0 A20 20 0 0 1 20 0 Z' : 'M-20 0 A20 20 0 0 0 20 0 Z', top ? blush : paper, 2.6);
-    if (top) ink2d(ctx, 'M-11 -11 C-8 -14 -4 -16 0 -16', null, 1.6);
-    ctx.restore();
-  };
-  half(false);
-  half(true);
-  if (open < 0.4) {
-    ink2d(ctx, 'M-20 0 L20 0', null, 4.6);
-    ink2d(ctx, 'M6.4 0 A6.4 6.4 0 1 1 -6.4 0 A6.4 6.4 0 1 1 6.4 0 Z', paper, 2.6);
-  }
+  ctx.save();
+  ctx.translate(-BALL, 0);
+  ctx.rotate(-open * 1.75);
+  ctx.translate(BALL, 0);
+  drawShell(ctx, { lid: true, mouth });
+  ctx.restore();
+  const glow = open * (1 - smooth(CATCH.leap + 0.05, CATCH.leap + 0.3, t));
+  if (glow > 0.05) drawBeam(ctx, glow);
+  drawShell(ctx, { lid: false, mouth });
+  ctx.beginPath();
+  ctx.ellipse(BALL * Math.sin(yaw) * 0.94, mouth * Math.cos(yaw), Math.max(2.6, 6.4 * Math.cos(yaw)), 6.4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = paper;
+  ctx.fill();
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
   ctx.restore();
 }
 
-function drawFlash(ctx, t) {
-  const pulse = (at) => smooth(at - 0.02, at + 0.08, t) * (1 - smooth(at + 0.14, at + 0.42, t));
-  const glow = pulse(CATCH.hit) + pulse(CATCH.open);
-  if (glow <= 0) return;
-  ctx.save();
-  ctx.globalAlpha = glow * 0.85;
-  const light = ctx.createRadialGradient(PREY.x, -100, 8, PREY.x, -100, 150);
-  light.addColorStop(0, '#fffaf0');
-  light.addColorStop(0.5, 'rgb(255 246 226 / 0.8)');
-  light.addColorStop(1, 'rgb(255 246 226 / 0)');
+function drawBeam(ctx, glow) {
+  const strength = clamp(glow);
+  const light = ctx.createLinearGradient(0, 0, 0, -120);
+  light.addColorStop(0, `rgb(255 243 200 / ${strength})`);
+  light.addColorStop(0.5, `rgb(255 247 222 / ${0.6 * strength})`);
+  light.addColorStop(1, 'rgb(255 247 222 / 0)');
   ctx.fillStyle = light;
-  ctx.fillRect(PREY.x - 150, -250, 300, 300);
-  ctx.restore();
+  ctx.fill(new Path2D(`M-17 0 L${-26 * strength} -120 L${62 * strength} -120 L17 0 Z`));
+}
+
+function drawFlash(ctx, t) {
+  const pulse = (at) => smooth(at - 0.02, at + 0.1, t) * (1 - smooth(at + 0.16, at + 0.5, t));
+  [[CATCH.hit, PREY.y], [CATCH.open, -60]].forEach(([at, y]) => {
+    const glow = pulse(at);
+    if (glow <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = glow * 0.8;
+    const light = ctx.createRadialGradient(PREY.x, y, 8, PREY.x, y, 140);
+    light.addColorStop(0, '#fffaf0');
+    light.addColorStop(0.5, 'rgb(255 246 226 / 0.7)');
+    light.addColorStop(1, 'rgb(255 246 226 / 0)');
+    ctx.fillStyle = light;
+    ctx.fillRect(PREY.x - 140, y - 140, 280, 280);
+    ctx.restore();
+  });
 }
 
 const PIANO_GAP = 356;
@@ -167,6 +218,9 @@ function pianoPose(t, { left }, side) {
   return rear(up, {
     far: { x: 74, y: -112 - Math.max(0, beat) * 13 },
     near: { x: 66, y: -110 - Math.max(0, -beat) * 13 },
+    shift: up * sway * 3 * side,
+    arch: up * sway * 2 * side,
+    bend: up * Math.sin(pulse / 3 - 0.6) * 0.16 * side,
     tilt: -0.86 + sway * 0.05 * side,
     neck: 0.76 + sway * 0.13 * side,
     head: 0.2 - sway * 0.12 * side,
@@ -230,6 +284,17 @@ const drift = (duet, world, kind, index) => world.spawn({
   double: index % 3 === 0,
 });
 
+function sparkle({ x, y, scale }, world, { count, speed, from, to }) {
+  for (let i = 0; i < count; i += 1) {
+    const angle = -Math.PI * mix(from, to, (i + 0.5) / count);
+    world.spawn({
+      kind: 'star', x, y: y - 30 * scale,
+      vx: Math.cos(angle) * speed * scale, vy: Math.sin(angle) * speed * scale,
+      drag: 2.4, gravity: 0, life: 0.9, size: 12 * scale, color: PASTELS[i % PASTELS.length], turn: 0, spin: 2,
+    });
+  }
+}
+
 export const DUETS = {
   tennis: {
     seconds: LANDS + 1.7,
@@ -256,19 +321,29 @@ export const DUETS = {
     },
   },
   capture: {
-    seconds: 7.6,
+    seconds: 8.45,
     gap: CATCH_GAP,
     label: 'An alpaca catches another one in a ball, then lets it out in a new outfit.',
     lead: (t) => {
-      const up = smooth(0, 0.3, t) * (1 - smooth(4.9, 5.2, t));
+      const caught = smooth(CATCH.gone - 0.12, CATCH.gone, t) * (1 - smooth(CATCH.gone, CATCH.gone + 0.12, t));
       const joy = hopping(CATCH.click + 0.05, CATCH.click + 0.77, t);
-      const late = hopping(6.1, 7.18, t);
-      if (t > 5.2) return { ...idle(t), lift: -late * 30, feet: idle(t).feet.map((foot) => ({ x: foot.x, y: -late * 30 })), ear: late, tail: late };
-      return rear(up, {
-        far: { x: 46, y: -100 - joy * 46 },
-        near: { ...throwingHand(t), y: throwingHand(t).y - joy * 40 },
+      if (t > 5.2) {
+        const hops = bounce(t, CELEBRATE);
+        return { ...idle(t), ...hops, neck: -caught * 0.12, tail: hops.joy * 0.6, ear: hops.joy * 0.5 + caught };
+      }
+      const hope = smooth(CATCH.shut, CATCH.rest, t) * (1 - smooth(CATCH.click - 0.05, CATCH.click + 0.1, t));
+      const sway = Math.sin(t * 2.6);
+      const { wind, through } = throwOf(t);
+      return rear(smooth(0, 0.3, t) * (1 - smooth(4.9, 5.2, t)), {
+        far: { x: 46 + sway * 3, y: -100 - joy * 46 - hope * 6 },
+        near: { x: throwingHand(t).x + sway * 2, y: throwingHand(t).y - joy * 40 - hope * 8 },
         hop: joy * 34,
-        head: 0.1 - joy * 0.3,
+        tilt: -0.92 - wind * 0.1 + through * 0.12 + hope * 0.06 + sway * 0.015,
+        shift: through * 10 - wind * 9 + sway * 2,
+        neck: 0.8 + hope * 0.1 - wind * 0.08,
+        bend: hope * 0.14 + through * 0.16 - wind * 0.2 + sway * 0.05,
+        head: 0.1 - joy * 0.3 + hope * 0.06,
+        arch: wind * 5 - through * 3 - joy * 3 + sway,
         ear: joy,
         tail: joy,
         open: joy * 0.8,
@@ -276,40 +351,33 @@ export const DUETS = {
     },
     partner: (t) => {
       const alarm = smooth(CATCH.thrown, CATCH.hit, t) * (1 - smooth(CATCH.shut, CATCH.rest, t));
-      const daze = smooth(CATCH.out, CATCH.out + 0.1, t) * (1 - smooth(6, 6.2, t));
-      const hop = hopping(6.1, 7.18, t);
+      const daze = smooth(CATCH.out + 0.1, CATCH.out + 0.2, t) * (1 - smooth(6.9, 7.2, t));
+      const hops = bounce(t, t < 6.8 ? JUMP_OUT : CELEBRATE);
       return {
         ...idle(t),
-        feet: idle(t).feet.map((foot) => ({ x: foot.x, y: -hop * 30 })),
-        lift: -hop * 30,
-        neck: -alarm * 0.3 + Math.sin(t * 17) * 0.09 * daze,
-        head: -alarm * 0.25 + Math.sin(t * 17 + 1) * 0.2 * daze,
-        ear: alarm + hop,
+        ...hops,
+        shift: -alarm * 9,
+        neck: -alarm * 0.26 + Math.sin(t * 11) * 0.08 * daze,
+        bend: -alarm * 0.3 + Math.sin(t * 11 - 0.9) * 0.2 * daze,
+        head: -alarm * 0.2 + Math.sin(t * 11 - 1.6) * 0.14 * daze,
+        ear: alarm + hops.joy * 0.5,
         open: alarm,
-        tail: hop,
+        tail: hops.joy * 0.6,
       };
     },
     size: preySize,
+    anchor: (t) => (t < CATCH.rest ? -PREY.y : BALL * 1.5),
     focus: (t) => catchBall(t).x,
     front: (ctx, t) => {
       drawFlash(ctx, t);
       drawCatchBall(ctx, t);
     },
     during: (t, { lead, partner }, world) => {
-      once(lead, 'click', t > CATCH.click, () => {
-        for (let i = 0; i < 7; i += 1) {
-          const angle = -Math.PI * ((i + 0.5) / 7);
-          world.spawn({
-            kind: 'star', x: partner.x, y: partner.y - 30 * partner.scale,
-            vx: Math.cos(angle) * 210 * partner.scale, vy: Math.sin(angle) * 210 * partner.scale,
-            drag: 2.4, gravity: 0, life: 0.9, size: 12 * partner.scale, color: butter, turn: 0, spin: 2,
-          });
-        }
-      });
+      once(lead, 'click', t > CATCH.click, () => sparkle(partner, world, { count: 7, speed: 210, from: 0, to: 1 }));
       once(lead, 'open', t > CATCH.open, () => {
         partner.outfit = world.nextOutfit(partner);
-        puff(partner, world);
       });
+      once(lead, 'leap', t > CATCH.leap, () => sparkle(partner, world, { count: 9, speed: 380, from: 0.12, to: 0.88 }));
     },
   },
   piano: {

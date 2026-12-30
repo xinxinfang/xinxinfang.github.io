@@ -1,11 +1,18 @@
 import { PALETTE, clamp, mix, random } from './ink.js';
 
 const THIGH = 30;
-const SHIN = 32;
+const SHIN = 26;
+const HOOF = 6.6;
+const TOE = 7;
 const HIPS = { front: { x: 25, y: -63 }, hind: { x: -28, y: -63 } };
 const BODY_CENTER = { x: 0, y: -76 };
 const NECK_BASE = { x: 33, y: -86 };
 const HEAD_SEAT = { x: 3, y: -57 };
+const NECK_LENGTH = -HEAD_SEAT.y;
+const NECK_SLICES = { most: 8, turnEach: 0.13 };
+const BODY_SLICES = { most: 7, turnEach: 0.045 };
+const BODY_REACH = 46;
+const SEAM = 3;
 
 const SHAPES = {
   body: [[-46, -4], [-42, -19], [-24, -27], [2, -24], [24, -27], [41, -21], [47, -2], [40, 16], [20, 23], [-6, 25], [-30, 23], [-44, 12]],
@@ -42,8 +49,7 @@ export function alpacaSprites({ fleece = 'cream', seed = 1, resolution = 3, grai
     tail: woolly(SHAPES.tail, 5.6, { x: 0.2, y: 0.6 }),
     topknot: woolly(SHAPES.topknot, 5.2, { x: 0.4, y: 0.4 }),
     cheek: woolly(SHAPES.cheek, 5.6, { x: 0.2, y: 0.7 }),
-    shin: part([-9, -5, 22, 46], (pen) => drawShin(pen, tones)),
-      };
+  };
 }
 
 function stamp([x, y, w, h], resolution, draw) {
@@ -145,32 +151,7 @@ function fleeceFill(pen, outline, points, { wool, mark, dark }, rand, grain, sha
   pen.restore();
 }
 
-function drawShin(pen, { wool, mark, line, halo, dark }) {
-  const leg = new Path2D('M-5 -3 C-6 8 -3.8 16 -3.6 27 L-4 33 L9 33 C9 30 6 28.5 4.2 27 C4 16 6 8 5 -3 Z');
-  if (dark) {
-    pen.strokeStyle = halo;
-    pen.lineWidth = 3.6;
-    pen.stroke(leg);
-  }
-  pen.strokeStyle = line;
-  pen.lineWidth = dark ? 1 : 2.4;
-  pen.stroke(leg);
-  pen.fillStyle = wool;
-  pen.fill(leg);
-  pen.strokeStyle = mark;
-  pen.lineWidth = 0.8;
-  for (let i = 0; i < 11; i += 1) {
-    const y = 1 + i * 2.4;
-    pen.beginPath();
-    pen.moveTo(4.4, y);
-    pen.lineTo(1.2 - (i % 3), y + 1.4);
-    pen.stroke();
-  }
-  pen.fillStyle = dark ? halo : line;
-  pen.fill(new Path2D('M-4 30 L-4 33.4 L9.4 33.4 C9 31 7 30.2 5 29.4 Z'));
-}
-
-export function drawHead(ctx, sprites, { ear = 0, blink = 0, open = 0 } = {}) {
+export function drawHead(ctx, sprites, { ear = 0, flop = 0, blink = 0, open = 0 } = {}) {
   const { wool, mark, line, halo, dark } = sprites.tones;
   const rim = dark ? halo : line;
   const earShape = (lean, near) => {
@@ -190,7 +171,7 @@ export function drawHead(ctx, sprites, { ear = 0, blink = 0, open = 0 } = {}) {
   };
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  earShape(0.24 - ear * 0.5, false);
+  earShape(0.24 - ear * 0.5 + flop, false);
   place(ctx, sprites.cheek.under);
   place(ctx, sprites.topknot.under);
 
@@ -217,7 +198,7 @@ export function drawHead(ctx, sprites, { ear = 0, blink = 0, open = 0 } = {}) {
   ctx.beginPath();
   ctx.ellipse(13, -8, 9, 7.4, 0.2, 0, Math.PI * 2);
   ctx.fill();
-  earShape(-0.2 + ear * 0.6, true);
+  earShape(-0.2 + ear * 0.6 + flop * 0.8, true);
 
   ctx.fillStyle = PALETTE.blush;
   ctx.globalAlpha = dark ? 0.75 : 0.9;
@@ -248,45 +229,207 @@ export function drawHead(ctx, sprites, { ear = 0, blink = 0, open = 0 } = {}) {
   ctx.fill();
 }
 
-export function drawNeckAndHead(ctx, sprites, pose, wear = {}) {
-  place(ctx, sprites.neck.over);
-  wear.neck?.(ctx, sprites);
+function drawSlice(ctx, { canvas, x, y, w, h }, axis, from, to) {
+  const grain = canvas.width / w;
+  if (axis === 'x') {
+    const start = Math.max(x, from);
+    const end = Math.min(x + w, to);
+    if (end > start) ctx.drawImage(canvas, (start - x) * grain, 0, (end - start) * grain, canvas.height, start, y, end - start, h);
+    return;
+  }
+  const start = Math.max(y, from);
+  const end = Math.min(y + h, to);
+  if (end > start) ctx.drawImage(canvas, 0, (start - y) * grain, canvas.width, (end - start) * grain, x, start, w, end - start);
+}
+
+const slicesFor = (turn, { most, turnEach }) => clamp(Math.ceil(Math.abs(turn) / turnEach), 1, most);
+const neckTurn = (along, { neck = 0, bend = 0 }) => neck * (0.62 + 0.76 * along) + bend * along;
+
+function neckJoints(pose) {
+  const joints = [{ x: 0, y: 0, turn: neckTurn(0, pose) }];
+  const count = slicesFor(neckTurn(1, pose) - neckTurn(0, pose), NECK_SLICES);
+  const length = NECK_LENGTH / count;
+  for (let i = 0; i < count; i += 1) {
+    const { x, y } = joints[i];
+    const turn = neckTurn((i + 0.5) / count, pose);
+    joints.push({ x: x + Math.sin(turn) * length, y: y - Math.cos(turn) * length, turn });
+  }
+  return joints;
+}
+
+function onNeck(ctx, joints, height, work) {
+  const length = NECK_LENGTH / (joints.length - 1);
+  const slice = Math.floor(height / length);
   ctx.save();
-  ctx.translate(HEAD_SEAT.x, HEAD_SEAT.y);
-  ctx.rotate(pose.head ?? 0);
+  ctx.translate(joints[slice].x, joints[slice].y);
+  ctx.rotate(joints[slice + 1].turn);
+  ctx.translate(0, slice * length);
+  work();
+  ctx.restore();
+}
+
+function drawNeck(ctx, sprite, joints) {
+  const count = joints.length - 1;
+  const length = NECK_LENGTH / count;
+  joints.slice(1).forEach(({ turn }, i) => {
+    const foot = joints[i];
+    const bottom = -i * length;
+    ctx.save();
+    ctx.translate(foot.x, foot.y);
+    ctx.rotate(turn);
+    ctx.translate(0, -bottom);
+    drawSlice(ctx, sprite, 'y', i === count - 1 ? -Infinity : bottom - length - SEAM, i ? bottom + SEAM : Infinity);
+    ctx.restore();
+  });
+}
+
+export function drawNeckAndHead(ctx, sprites, pose, wear = {}) {
+  const joints = neckJoints(pose);
+  drawNeck(ctx, sprites.neck.over, joints);
+  if (wear.neck) onNeck(ctx, joints, 24, () => wear.neck(ctx, sprites));
+  const top = joints.at(-1);
+  ctx.save();
+  ctx.translate(top.x, top.y);
+  ctx.rotate(top.turn);
+  ctx.translate(HEAD_SEAT.x, 0);
+  ctx.rotate((pose.neck ?? 0) + (pose.head ?? 0) - top.turn);
   drawHead(ctx, sprites, pose);
   wear.face?.(ctx, sprites, pose);
   wear.hat?.(ctx, sprites, pose);
   ctx.restore();
 }
 
-export const neckUnderlay = (ctx, sprites) => place(ctx, sprites.neck.under);
+export const neckUnderlay = (ctx, sprites, pose = {}) => drawNeck(ctx, sprites.neck.under, neckJoints(pose));
 
-function solveLeg(hip, foot, bend) {
-  const dx = foot.x - hip.x;
-  const dy = foot.y - hip.y;
+function spine(x, { arch = 0, stretch = 1 }) {
+  const along = x / BODY_REACH;
+  return { x: x * stretch, y: arch * (along * along - 0.5), turn: Math.atan((2 * arch * along) / BODY_REACH) };
+}
+
+function onSpine({ x, y }, pose) {
+  const bone = spine(x, pose);
+  const height = y / (pose.stretch ?? 1);
+  return { x: bone.x - Math.sin(bone.turn) * height, y: bone.y + Math.cos(bone.turn) * height, turn: bone.turn };
+}
+
+function drawBody(ctx, sprite, pose) {
+  const { stretch = 1, arch = 0 } = pose;
+  const count = slicesFor((4 * arch) / BODY_REACH, BODY_SLICES);
+  const width = sprite.w / count;
+  for (let i = 0; i < count; i += 1) {
+    const middle = sprite.x + (i + 0.5) * width;
+    const bone = spine(middle, pose);
+    ctx.save();
+    ctx.translate(bone.x, bone.y);
+    ctx.rotate(bone.turn);
+    ctx.scale(stretch, 1 / stretch);
+    ctx.translate(-middle, 0);
+    drawSlice(ctx, sprite, 'x', middle - width / 2 - SEAM / 2, middle + width / 2 + SEAM / 2);
+    ctx.restore();
+  }
+}
+
+function solveLeg(hip, ankle, bend) {
+  const dx = ankle.x - hip.x;
+  const dy = ankle.y - hip.y;
   const reach = clamp(Math.hypot(dx, dy), 8, THIGH + SHIN - 0.05);
   const heading = Math.atan2(dx, dy);
   const thighTurn = Math.acos(clamp((THIGH ** 2 + reach ** 2 - SHIN ** 2) / (2 * THIGH * reach), -1, 1));
   const upper = heading + thighTurn * bend;
   const knee = { x: hip.x + Math.sin(upper) * THIGH, y: hip.y + Math.cos(upper) * THIGH };
-  return { upper, knee, lower: Math.atan2(foot.x - knee.x, foot.y - knee.y) };
+  const lower = Math.atan2(hip.x + Math.sin(heading) * reach - knee.x, hip.y + Math.cos(heading) * reach - knee.y);
+  return { upper, knee, lower, ankle: { x: knee.x + Math.sin(lower) * SHIN, y: knee.y + Math.cos(lower) * SHIN } };
 }
 
-function drawLeg(ctx, sprites, hip, foot, kind, layer, bend) {
-  const { upper, knee, lower } = solveLeg(hip, foot, bend);
-  const thigh = kind === 'front' ? sprites.thighFront : sprites.thighHind;
-  if (layer !== 'over') {
-    ctx.save();
-    ctx.translate(knee.x, knee.y);
-    ctx.rotate(-lower);
-    place(ctx, sprites.shin);
-    ctx.restore();
+function plantLeg(hip, foot, height, bend) {
+  const airborne = clamp(height / 12);
+  const pivot = TOE * (1 - airborne);
+  const ankleFor = (turn) => ({
+    x: foot.x + pivot - Math.cos(turn) * pivot + Math.sin(turn) * HOOF,
+    y: foot.y - Math.sin(turn) * pivot - Math.cos(turn) * HOOF,
+  });
+  const roll = foot.roll ?? 0;
+  const guess = solveLeg(hip, ankleFor(roll), bend);
+  const hoof = -guess.lower * airborne + roll;
+  return { ...solveLeg(hip, ankleFor(hoof), bend), hoof };
+}
+
+function limb(hip, knee, ankle) {
+  const start = { x: mix(hip.x, knee.x, 0.45), y: mix(hip.y, knee.y, 0.45) };
+  const pull = (axis) => knee[axis] + (knee[axis] - (start[axis] + ankle[axis]) / 2) * 0.55;
+  const control = { x: pull('x'), y: pull('y') };
+  return (t) => {
+    const at = (axis) => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * control[axis] + t * t * ankle[axis];
+    const slope = (axis) => 2 * (1 - t) * (control[axis] - start[axis]) + 2 * t * (ankle[axis] - control[axis]);
+    const dx = slope('x');
+    const dy = slope('y');
+    const size = Math.hypot(dx, dy) || 1;
+    return { x: at('x'), y: at('y'), across: { x: dy / size, y: -dx / size } };
+  };
+}
+
+const LIMB_WIDTHS = [6, 5.6, 5, 4.4, 4, 3.8];
+const FOOT = new Path2D('M4 -4 C6 1.4 8.8 3.8 8.8 6.6 L-4.4 6.6 C-4.3 3 -4.2 0 -4 -4 Z');
+const HOOF_TIP = new Path2D('M-4.4 3.4 L-4.4 7 L9.2 7 C9 4.4 7 3.4 4.8 2.6 Z');
+
+function drawShin(ctx, { wool, mark, line, halo, dark }, hip, { knee, ankle, hoof }) {
+  const at = limb(hip, knee, ankle);
+  const last = LIMB_WIDTHS.length - 1;
+  const edge = (side) => LIMB_WIDTHS.map((width, i) => {
+    const { x, y, across } = at(i / last);
+    return { x: x + across.x * width * side, y: y + across.y * width * side };
+  });
+  const outline = new Path2D();
+  const trace = (points) => points.slice(1).forEach((point, i) => {
+    const from = points[i];
+    outline.quadraticCurveTo(from.x, from.y, (from.x + point.x) / 2, (from.y + point.y) / 2);
+  });
+  const front = edge(1);
+  const back = edge(-1).reverse();
+  outline.moveTo(front[0].x, front[0].y);
+  trace(front);
+  outline.lineTo(front[last].x, front[last].y);
+  outline.lineTo(back[0].x, back[0].y);
+  trace(back);
+  outline.lineTo(back[last].x, back[last].y);
+  outline.closePath();
+  outline.addPath(FOOT, new DOMMatrix([Math.cos(hoof), Math.sin(hoof), -Math.sin(hoof), Math.cos(hoof), ankle.x, ankle.y]));
+  const contour = (color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke(outline);
+  };
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (dark) contour(halo, 3.6);
+  contour(line, dark ? 1 : 2.4);
+  ctx.fillStyle = wool;
+  ctx.fill(outline);
+  ctx.save();
+  ctx.translate(ankle.x, ankle.y);
+  ctx.rotate(hoof);
+  ctx.fillStyle = dark ? halo : line;
+  ctx.fill(HOOF_TIP);
+  ctx.restore();
+  ctx.strokeStyle = mark;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let i = 0; i < 9; i += 1) {
+    const { x, y, across } = at(0.4 + i * 0.066);
+    const inner = 1 - (i % 3);
+    ctx.moveTo(x + across.x * 4, y + across.y * 4);
+    ctx.lineTo(x + across.x * inner - across.y * 1.2, y + across.y * inner + across.x * 1.2);
   }
+  ctx.stroke();
+}
+
+function drawLeg(ctx, sprites, { hip, leg, kind }, layer) {
+  const thigh = kind === 'front' ? sprites.thighFront : sprites.thighHind;
+  if (layer !== 'over') drawShin(ctx, sprites.tones, hip, leg);
   if (layer === 'shin') return;
   ctx.save();
   ctx.translate(hip.x, hip.y);
-  ctx.rotate(-upper);
+  ctx.rotate(-leg.upper);
   if (layer !== 'over') place(ctx, thigh.under);
   if (layer !== 'under') place(ctx, thigh.over);
   ctx.restore();
@@ -296,31 +439,36 @@ const LEGS = [
   { kind: 'front', far: true }, { kind: 'hind', far: true },
   { kind: 'front', far: false }, { kind: 'hind', far: false },
 ];
+const fromCenter = ({ x, y }) => ({ x: x - BODY_CENTER.x, y: y - BODY_CENTER.y });
 
 export function drawAlpaca(ctx, sprites, pose, wear = {}) {
-  const { lift = 0, tilt = 0, spin = 0, neck = 0, tail = 0, feet, folded = 0 } = pose;
+  const { lift = 0, tilt = 0, spin = 0, tail = 0, shift = 0, glance = 1, feet, folded = 0 } = pose;
   const inBody = (work) => {
     ctx.save();
-    ctx.translate(BODY_CENTER.x, BODY_CENTER.y);
+    ctx.translate(BODY_CENTER.x + shift, BODY_CENTER.y);
     ctx.rotate(tilt);
-    ctx.translate(-BODY_CENTER.x, -BODY_CENTER.y);
     work();
     ctx.restore();
   };
-  const hipAt = ({ kind, far }) => {
-    const hip = HIPS[kind];
-    const x = hip.x + (far ? 6 : -1) - BODY_CENTER.x;
-    const y = hip.y - BODY_CENTER.y;
-    return {
-      x: BODY_CENTER.x + x * Math.cos(tilt) - y * Math.sin(tilt),
-      y: BODY_CENTER.y + x * Math.sin(tilt) + y * Math.cos(tilt),
+  const attach = (joint, turn, work) => {
+    const seat = onSpine(fromCenter(joint), pose);
+    ctx.save();
+    ctx.translate(seat.x, seat.y);
+    ctx.rotate(seat.turn * 0.6 + turn);
+    work();
+    ctx.restore();
+  };
+  const legs = LEGS.map(({ kind, far }, index) => {
+    const seat = onSpine(fromCenter({ x: HIPS[kind].x + (far ? 6 : -1), y: HIPS[kind].y }), pose);
+    const hip = {
+      x: BODY_CENTER.x + shift + seat.x * Math.cos(tilt) - seat.y * Math.sin(tilt),
+      y: BODY_CENTER.y + seat.x * Math.sin(tilt) + seat.y * Math.cos(tilt),
     };
-  };
-  const bendOf = (index) => (LEGS[index].kind === 'front' && !(wear.held && index === 2) ? 1 : -1);
-  const leg = (index, layer) => {
+    const bend = kind === 'front' && !(wear.held && index === 2) ? 1 : -1;
     const foot = feet[index];
-    drawLeg(ctx, sprites, hipAt(LEGS[index]), { x: foot.x, y: foot.y - lift }, LEGS[index].kind, layer, bendOf(index));
-  };
+    return { hip, kind, leg: plantLeg(hip, { ...foot, y: foot.y - lift }, -foot.y, bend) };
+  });
+  const leg = (index, layer) => drawLeg(ctx, sprites, legs[index], layer);
 
   ctx.save();
   ctx.translate(0, lift);
@@ -333,41 +481,39 @@ export function drawAlpaca(ctx, sprites, pose, wear = {}) {
     leg(0, 'both');
     leg(1, 'both');
   }
-  inBody(() => {
-    ctx.save();
-    ctx.translate(-43, -84);
-    ctx.rotate(0.25 + tail);
+  inBody(() => attach({ x: -43, y: -84 }, 0.25 + tail, () => {
     place(ctx, sprites.tail.under);
     place(ctx, sprites.tail.over);
-    ctx.restore();
-  });
+  }));
   if (folded < 0.72) {
     leg(2, 'under');
     leg(3, 'under');
   }
   inBody(() => {
-    ctx.translate(BODY_CENTER.x, BODY_CENTER.y);
-    place(ctx, sprites.body.under);
-    ctx.translate(-BODY_CENTER.x + NECK_BASE.x, -BODY_CENTER.y + NECK_BASE.y);
-    ctx.rotate(neck);
-    place(ctx, sprites.neck.under);
-  });
-  inBody(() => {
-    ctx.translate(BODY_CENTER.x, BODY_CENTER.y);
-    place(ctx, sprites.body.over);
+    drawBody(ctx, sprites.body.under, pose);
+    attach(NECK_BASE, 0, () => {
+      ctx.scale(glance, 1);
+      neckUnderlay(ctx, sprites, pose);
+    });
+    drawBody(ctx, sprites.body.over, pose);
   });
   if (folded < 0.72) {
     leg(2, 'over');
     leg(3, 'over');
   }
   inBody(() => {
-    ctx.save();
-    ctx.translate(BODY_CENTER.x, BODY_CENTER.y);
-    wear.back?.(ctx, sprites, pose);
-    ctx.restore();
-    ctx.translate(NECK_BASE.x, NECK_BASE.y);
-    ctx.rotate(neck);
-    drawNeckAndHead(ctx, sprites, pose, wear);
+    if (wear.back) {
+      const saddle = spine(-3, pose);
+      ctx.save();
+      ctx.translate(0, saddle.y);
+      ctx.scale(pose.stretch ?? 1, 1 / (pose.stretch ?? 1));
+      wear.back(ctx, sprites, pose);
+      ctx.restore();
+    }
+    attach(NECK_BASE, 0, () => {
+      ctx.scale(glance, 1);
+      drawNeckAndHead(ctx, sprites, pose, wear);
+    });
   });
   if (wear.held) {
     wear.held(ctx, sprites, pose);

@@ -1,17 +1,22 @@
 import { alpacaSprites, drawAlpaca } from './alpaca.js';
 import { DUETS } from './duets.js';
-import { amble, blend, graze, idle, nap, prance } from './gaits.js';
+import { Follow } from './follow.js';
+import { amble, blend, gallop, graze, idle, nap, prance } from './gaits.js';
 import { PALETTE, clamp, mix } from './ink.js';
 import { OUTFITS, WARES } from './outfits.js';
 import { paintParticle } from './particles.js';
 import { TRICKS } from './tricks.js';
 import { PLAINS, VALLEY } from './valley.js';
 
-const GAITS = { prance: prance.at, amble: amble.at, graze, idle, nap };
+const GAITS = { prance: prance.at, amble: amble.at, gallop: gallop.at, graze, idle, nap };
 const SPEED = { prance: prance.speed, amble: amble.speed };
-const EASE_SECONDS = 0.32;
+const EASE_SECONDS = 0.4;
+const BOW_SECONDS = 0.95;
+const TURN = { look: 11, follow: 10, narrowest: 0.3, hop: 9 };
+const PACE_CHANGE = 8;
+const SPRINT = 380;
 const LIE_DOWN_SECONDS = 0.9;
-const RUN_CLOCK = 1.5;
+const RUN_CLOCK = 1.35;
 const GROUND = { line: 1294, far: 1306, audience: 1366, stage: 1436, near: 1452 };
 const REPERTOIRE = ['popper', 'tennis', 'guitar', 'dressUp', 'capture', 'backflip', 'piano', 'serenade', 'maracas', 'pronk'];
 const between = (low, high) => low + Math.random() * (high - low);
@@ -19,6 +24,7 @@ const ease = (value) => value * value * (3 - 2 * value);
 const scaleAt = (y) => mix(1.06, 1.88, (y - GROUND.far) / (GROUND.near - GROUND.far));
 const shuffled = (list) => list.map((item) => [Math.random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
 const unwound = (pose) => ({ ...pose, spin: (pose.spin ?? 0) - Math.PI * 2 * Math.round((pose.spin ?? 0) / (Math.PI * 2)) });
+const cardWidth = (turn) => (Math.sign(turn) || 1) * Math.max(TURN.narrowest, Math.abs(turn));
 const kneel = (pose, progress) => ({ ...pose, tilt: (pose.tilt ?? 0) + Math.sin(progress * Math.PI) * 0.13 });
 
 class Alpaca {
@@ -26,7 +32,11 @@ class Alpaca {
     Object.assign(this, { x, y, sprites, mode, facing, outfit, gap });
     this.home = y;
     this.turn = facing;
+    this.gaze = facing;
+    this.pace = 0;
+    this.follow = new Follow();
     this.size = 1;
+    this.anchor = 122;
     this.mood = Math.random() * 6;
     this.clock = Math.random() * 4;
     this.until = this.clock + between(0.5, 4);
@@ -174,7 +184,7 @@ export class Herd {
       const spot = clamp((alpaca.run ? alpaca.run.to : alpaca.x) - heading, -room, room);
       alpaca.run = { from: alpaca.x, to: to + spot, lag: Math.random() };
       alpaca.facing = Math.sign(alpaca.run.to - alpaca.x) || 1;
-      alpaca.shift('prance', Infinity, 0.18);
+      alpaca.shift('gallop', Infinity, 0.18);
     });
     this.glide = { from: this.camera, to, time: 0, seconds };
     this.lookAt(this.camera);
@@ -316,7 +326,8 @@ export class Herd {
     const halted = this.alpacas.some(({ roped, trick }) => roped && trick);
     this.alpacas.forEach((alpaca) => this.advance(alpaca, seconds, halted && alpaca.roped));
     if (this.duet) this.advanceDuet(seconds);
-    else if (!this.paused && !this.glide && this.time > this.nextMeeting) this.meet();
+    this.alpacas.forEach(({ follow, x, scale, shown }) => follow.step(x / scale, shown.lift ?? 0, seconds));
+    if (!this.duet && !this.paused && !this.glide && this.time > this.nextMeeting) this.meet();
     this.particles = this.particles.filter((bit) => {
       bit.age += seconds;
       const slow = Math.exp(-bit.drag * seconds);
@@ -352,7 +363,8 @@ export class Herd {
   advance(alpaca, seconds, halted) {
     alpaca.clock += seconds * (alpaca.run ? RUN_CLOCK : 1);
     alpaca.easing = Math.min(1, alpaca.easing + seconds / alpaca.ease);
-    alpaca.turn = mix(alpaca.facing, alpaca.turn, Math.exp(-seconds * 11));
+    alpaca.gaze = mix(alpaca.facing, alpaca.gaze, Math.exp(-seconds * TURN.look));
+    alpaca.turn = mix(alpaca.gaze, alpaca.turn, Math.exp(-seconds * TURN.follow));
     if (alpaca.duet) return;
     if (alpaca.trick) {
       this.advanceTrick(alpaca, seconds);
@@ -366,7 +378,8 @@ export class Herd {
     if (alpaca.run) this.advanceRun(alpaca, seconds);
     const watching = !alpaca.roped && !alpaca.run && !this.paused && this.watch(alpaca);
     const moving = halted || watching ? 'idle' : alpaca.mode;
-    if (SPEED[moving] && !alpaca.run) alpaca.x += alpaca.facing * SPEED[moving] * alpaca.scale * seconds * ease(alpaca.easing);
+    alpaca.pace = alpaca.run ? 0 : mix(SPEED[moving] ?? 0, alpaca.pace, Math.exp(-seconds * PACE_CHANGE));
+    alpaca.x += alpaca.turn * alpaca.pace * alpaca.scale * seconds;
     if (alpaca.roped) this.loopCaravan(alpaca);
     else if (!this.paused && !alpaca.run && !watching) this.wander(alpaca);
     let pose = GAITS[stepping && moving === 'idle' ? 'amble' : moving](alpaca.clock, alpaca.mood);
@@ -435,7 +448,8 @@ export class Herd {
       cast.forEach((alpaca, i) => {
         alpaca.x = mix(from[i].x, marks[i], progress);
         alpaca.y = mix(from[i].y, GROUND.stage, progress);
-        alpaca.shown = blend(alpaca.before, prance.at(alpaca.clock), alpaca.easing);
+        const swift = Math.abs(marks[i] - from[i].x) / duet.walk > SPRINT;
+        alpaca.shown = blend(alpaca.before, (swift ? gallop : prance).at(alpaca.clock), alpaca.easing);
       });
       if (progress < 1) return;
       Object.assign(duet, { ready: true, time: 0 });
@@ -450,6 +464,7 @@ export class Herd {
     duet.lead.shown = blend(duet.lead.before, act.lead(duet.time, mood), duet.lead.easing);
     duet.partner.shown = blend(duet.partner.before, act.partner(duet.time, mood), duet.partner.easing);
     duet.partner.size = act.size?.(duet.time) ?? 1;
+    duet.partner.anchor = act.anchor?.(duet.time) ?? 122;
     if (duet.time >= duet.seconds) this.endDuet();
   }
 
@@ -471,8 +486,15 @@ export class Herd {
         alpaca.until += 0.5;
         return;
       }
-      if (Math.random() < 0.6) alpaca.shift('graze', between(3, 7));
-      else alpaca.shift('idle', between(1.5, 4));
+      alpaca.shift('idle', between(1.2, 4));
+      return;
+    }
+    if (alpaca.mode === 'graze') {
+      alpaca.shift('idle', between(1.1, 2.6), BOW_SECONDS);
+      return;
+    }
+    if (Math.random() < 0.5) {
+      alpaca.shift('graze', between(3.5, 8), BOW_SECONDS);
       return;
     }
     if (Math.random() < 0.45) alpaca.facing *= -1;
@@ -524,7 +546,7 @@ export class Herd {
   }
 
   paintAlpaca(ctx, alpaca) {
-    const { shown, scale, trick, duet, size } = alpaca;
+    const { shown, scale, trick, duet, size, anchor } = alpaca;
     if (size <= 0.02) return;
     const height = clamp(-(shown.lift ?? 0) / 130);
     ctx.save();
@@ -541,12 +563,14 @@ export class Herd {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    const width = Math.sign(alpaca.turn || 1) * Math.max(0.14, Math.abs(alpaca.turn));
+    const width = cardWidth(alpaca.turn);
+    const hop = shown.folded ? 0 : (1 - Math.abs(alpaca.turn)) * TURN.hop;
     ctx.scale(width * scale, scale);
-    ctx.translate(0, -122 * (1 - size));
+    ctx.translate(0, -anchor * (1 - size) - hop);
     ctx.scale(size, size);
-    const costume = trick?.wear?.(trick.time) ?? (duet?.ready ? duet.act.wear?.[duet.cast.indexOf(alpaca)] : null);
-    drawAlpaca(ctx, alpaca.sprites, { ...shown, clock: alpaca.clock }, { ...alpaca.outfit, ...costume });
+    const costume = trick?.wear?.(trick.time, alpaca) ?? (duet?.ready ? duet.act.wear?.[duet.cast.indexOf(alpaca)] : null);
+    const pose = { ...alpaca.follow.dress(shown, Math.sign(width)), glance: cardWidth(alpaca.gaze) / width, clock: alpaca.clock };
+    drawAlpaca(ctx, alpaca.sprites, pose, { ...alpaca.outfit, ...costume });
     ctx.restore();
   }
 

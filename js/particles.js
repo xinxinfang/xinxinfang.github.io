@@ -16,18 +16,10 @@ const PARTICLES = {
     for (let i = 0; i <= 22; i += 1) ctx.lineTo((i - 11) * size * 0.3, Math.sin(i * 0.9 + age * 6) * size * 0.6);
     ctx.stroke();
   },
-  puff(ctx, { size, age, life, color }) {
-    const radius = size * (0.6 + (age / life) * 0.7);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.6, Math.PI * 1.1, Math.PI * 1.7);
-    ctx.stroke();
+  garment(ctx, { draw, center: [x, y], facing, size, age }) {
+    ctx.scale(facing * size, size);
+    ctx.translate(-x, -y);
+    draw(ctx, null, { clock: age });
   },
   bolt(ctx, { size, color }) {
     const shape = new Path2D(`M${size * 0.2} ${-size} L${-size * 0.45} ${size * 0.12} L${-size * 0.02} ${size * 0.12} L${-size * 0.2} ${size} L${size * 0.5} ${-size * 0.2} L${size * 0.06} ${-size * 0.2} Z`);

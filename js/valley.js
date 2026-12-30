@@ -2,7 +2,7 @@ import { clamp } from './ink.js';
 
 export const VALLEY = { width: 12200, height: 1500, tiles: 4, span: 3200 };
 export const PLAINS = 10600;
-export const PEAK = { x: 6840, summit: 330, foot: 1230 };
+export const PEAK = { x: 3840, summit: 330, foot: 1230 };
 
 export function footpath(y) {
   const down = clamp((y - PEAK.summit) / (PEAK.foot - PEAK.summit));

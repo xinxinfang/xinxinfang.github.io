@@ -49,12 +49,12 @@ const MOONLIGHT = {
 };
 
 const within = (from, to, ease, x) => smooth(from - ease, from, x) * (1 - smooth(to, to + ease, x));
-const TEXT_SKIES = [[3400, 5800], [7440, 11200]];
+const TEXT_SKIES = [[4440, 5900], [6400, 11200]];
 const quiet = (x) => TEXT_SKIES.reduce((most, [from, to]) => Math.max(most, within(from, to, 260, x)), 0);
 const STARLESS = [
   { left: 400, right: 1220, top: 0, bottom: 290 },
-  { left: 3400, right: 5800, top: 240, bottom: 900 },
-  { left: 7440, right: 8900, top: 220, bottom: 1130 },
+  { left: 4440, right: 5900, top: 220, bottom: 1130 },
+  { left: 6400, right: 8800, top: 240, bottom: 900 },
   { left: 9400, right: 11200, top: 330, bottom: 900 },
 ];
 const starless = (x, y, reach) => STARLESS.some(({ left, right, top, bottom }) => (
@@ -178,8 +178,8 @@ const RELIEFS = {
     homeRanges(),
     snowPeak({ x: 2130, apex: 430, base: 1060, reach: 700, seed: 21 }),
     snowPeak({ x: 1010, apex: 500, base: 1060, reach: 640, seed: 34 }),
-    farRanges({ left: 3060, right: 6560, seed: 8, tall: 190 }),
-    snowPeak({ x: 6330, apex: 700, base: 1130, reach: 470, seed: 38 }),
+    farRanges({ left: 5960, right: 9460, seed: 8, tall: 190 }),
+    snowPeak({ x: 3330, apex: 700, base: 1130, reach: 470, seed: 38 }),
   ],
   peaks: PEAKS.map(snowPeak),
   volcano: [snowVolcano(VOLCANO)],
@@ -202,12 +202,16 @@ const RELIEFS = {
       ],
     }),
     terracedHills({
-      left: 7060, right: 9400, seed: 73, step: 17, groundNear: 1340, groundFar: 1190,
+      left: 4060, right: 6100, seed: 73, step: 17, groundNear: 1340, groundFar: 1190,
       mounds: [
-        { center: 7430, depth: 0.2, wide: 170, lee: 380, deep: 0.5, tall: 212 },
-        { center: 8080, depth: 0.6, wide: 380, deep: 0.5, tall: 112 },
-        { center: 8720, depth: 0.45, wide: 330, deep: 0.5, tall: 116 },
+        { center: 4430, depth: 0.2, wide: 170, lee: 380, deep: 0.5, tall: 212 },
+        { center: 5080, depth: 0.6, wide: 380, deep: 0.5, tall: 112 },
+        { center: 5620, depth: 0.45, wide: 330, deep: 0.5, tall: 116 },
       ],
+    }),
+    terracedHills({
+      left: 8300, right: 9700, seed: 74, step: 20,
+      mounds: [{ center: 9000, depth: 0.5, wide: 330, lee: 360, deep: 0.42, tall: 230 }],
     }),
   ],
   dunes: [sandDunes({ left: 8500, right: GROUND.right })],
@@ -216,14 +220,15 @@ const RELIEFS = {
 const CLOUDS = [
   { x: 1090, y: 560, size: 104, seed: 2 },
   { x: 2010, y: 442, size: 82, seed: 6 },
-  { x: 6240, y: 560, size: 88, seed: 9 },
+  { x: 3290, y: 520, size: 88, seed: 9 },
+  { x: 6150, y: 560, size: 80, seed: 13 },
   { x: 9130, y: 520, size: 78, seed: 17 },
   { x: 11770, y: 600, size: 92, seed: 24 },
 ];
 
 const LAKES = [
   { left: 760, right: 2460, top: 1052, bottom: 1290, seed: 12 },
-  { left: 3440, right: 5980, top: 1052, bottom: 1290, seed: 15 },
+  { left: 6220, right: 8980, top: 1052, bottom: 1290, seed: 15 },
 ];
 
 const TREES = [
@@ -244,7 +249,7 @@ function engraveShore(pen) {
   for (let x = GROUND.left; x < GROUND.right; x += shore.between(14, 60)) {
     engraveTuft(pen, { x, y: meadowTop(x) + 6, size: shore.between(18, 42), rand: shore, ink, blades: 9 });
   }
-  [[3480, 4080, 17], [5290, 5860, 16]].forEach(([from, to, count]) => {
+  [[6480, 7080, 17], [8200, 8760, 16]].forEach(([from, to, count]) => {
     for (let i = 0; i < count; i += 1) {
       const x = shore.between(from, to);
       engraveReeds(pen, { x, y: meadowTop(x) + shore.between(2, 26), size: shore.between(56, 116), rand: shore, ink });
@@ -387,7 +392,7 @@ function paintValley(left, width, look, layers) {
     mask: layers.ranges, strength: 0.85,
     tint: { colors: look.ranges, hue: (x, y, bloom) => (y - 420) / 640 + bloom, amount: (x, y, bloom, back) => 0.66 + back * 1.2 },
   });
-  wash({ mask: layers.peaks, shift: [14, -6], tint: peakTint(look.peak, (x) => PEAKS[x < 4000 ? 0 : 1]) });
+  wash({ mask: layers.peaks, shift: [14, -6], tint: peakTint(look.peak, (x) => PEAKS[x < 2850 ? 0 : 1]) });
   wash({ mask: layers.volcano, tint: peakTint(look.peak, () => VOLCANO) });
   wash({
     mask: layers.clouds, blur: 12, wander: 10,

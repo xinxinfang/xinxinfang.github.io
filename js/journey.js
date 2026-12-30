@@ -1,7 +1,8 @@
 import { footpath } from './valley.js';
 
-export const STOPS = ['home', 'projects', 'experience', 'elsewhere'];
+export const STOPS = ['home', 'experience', 'projects', 'elsewhere'];
 const FADE_OUT = 160;
+const HEADINGS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 export const stopAt = (url) => {
   const { origin, pathname } = new URL(url, window.location.href);
@@ -20,6 +21,7 @@ export class Journey {
     guide.place(this.stop);
     this.watchFlags(document.querySelector('main'));
     document.addEventListener('click', (event) => this.follow(event));
+    document.addEventListener('keydown', (event) => this.stroll(event));
     window.addEventListener('popstate', () => this.go(stopAt(window.location.href)));
     document.fonts.ready.then(() => this.pitchFlags());
   }
@@ -46,6 +48,21 @@ export class Journey {
     const stop = stopAt(link.href);
     if (!stop) return;
     event.preventDefault();
+    this.visit(stop);
+  }
+
+  stroll(event) {
+    const heading = HEADINGS[event.key];
+    if (!heading || event.repeat || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.key === 'ArrowDown' && window.innerHeight + window.scrollY < document.documentElement.scrollHeight - 2) return;
+    if (event.key === 'ArrowUp' && window.scrollY > 2) return;
+    const stop = STOPS[STOPS.indexOf(this.stop) + heading];
+    if (!stop) return;
+    event.preventDefault();
+    this.visit(stop);
+  }
+
+  visit(stop) {
     if (stop === this.stop) return;
     window.history.pushState(null, '', addressOf(stop));
     this.go(stop);

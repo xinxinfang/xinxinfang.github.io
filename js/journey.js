@@ -32,7 +32,7 @@ export class Journey {
 
   load(stop) {
     if (!this.pages.has(stop)) {
-      const page = fetch(addressOf(stop)).then(async (reply) => {
+      const page = fetch(addressOf(stop), { cache: 'no-cache' }).then(async (reply) => {
         if (!reply.ok) throw new Error(`${reply.status}`);
         return new DOMParser().parseFromString(await reply.text(), 'text/html');
       });

@@ -3,16 +3,17 @@ import { Herd } from './herd.js';
 import { Journey, STOPS } from './journey.js';
 
 const find = (id) => document.getElementById(id);
+const say = (news) => { find('news').textContent = news; };
 const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const herd = new Herd(find('herd'), {
   world: find('valley'),
   still,
-  onAct: (news) => { find('news').textContent = news; },
+  onAct: say,
 });
 
 const guide = new Guide(find('guide'), find('path'), { stops: STOPS, still });
-const journey = new Journey({ herd, guide, still });
+const journey = new Journey({ herd, guide, still, say });
 
 find('night').addEventListener('click', ({ currentTarget }) => {
   const night = currentTarget.getAttribute('aria-pressed') !== 'true';

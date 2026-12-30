@@ -1,3 +1,4 @@
+import { Turntable } from './turntable.js';
 import { CAIRNS, skyline } from './valley.js';
 
 export const STOPS = ['home', 'experience', 'projects', 'elsewhere'];
@@ -16,10 +17,11 @@ export const stopAt = (url) => {
 const addressOf = (stop) => (stop === 'home' ? '/' : `/${stop}/`);
 
 export class Journey {
-  constructor({ herd, guide, still }) {
-    Object.assign(this, { herd, guide, still, pages: new Map(), trip: 0 });
+  constructor({ herd, guide, still, say }) {
+    Object.assign(this, { herd, guide, still, say, pages: new Map(), trip: 0 });
     this.stop = document.body.dataset.stop;
     guide.place(this.stop);
+    this.setTable(document.querySelector('main'));
     this.watchMarkers(document.querySelector('main'));
     document.addEventListener('click', (event) => this.follow(event));
     document.addEventListener('keydown', (event) => this.stroll(event));
@@ -98,12 +100,18 @@ export class Journey {
     const main = document.importNode(page.querySelector('main'), true);
     main.style.setProperty('--glide', `${Math.max(0, seconds - FADE_OUT / 1000)}s`);
     main.classList.add('arriving');
+    this.setTable(main);
     document.querySelector('main').replaceWith(main);
     document.title = page.title;
     this.watchMarkers(main);
     const heading = main.querySelector('h1');
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
+  }
+
+  setTable(main) {
+    const plates = main.querySelector('.plates');
+    if (plates) new Turntable(plates, this);
   }
 
   watchMarkers(main) {

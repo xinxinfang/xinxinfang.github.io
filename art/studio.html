@@ -10,10 +10,11 @@
 <nav id="menu"></nav>
 <canvas id="sheet"></canvas>
 <script type="module">
+  import * as markers from './markers.js';
   import * as plates from './plates.js';
   import * as scenes from './scenes.js';
 
-  const drawings = { ...scenes, ...plates };
+  const drawings = { ...scenes, ...markers, ...plates };
   const sheet = document.getElementById('sheet');
 
   const draw = async (name) => {

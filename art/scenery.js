@@ -209,13 +209,13 @@ function engraveTrunk(pen, x, y, radius, rand, paper, ink) {
     const at = rand.between(-0.25, 0.85);
     const py = rand.between(y + radius * 0.42, base - 6);
     pen.lineWidth = rand.between(1.2, 2.4);
-    line(pen, x + thick * at, py, x + thick * at + rand.between(-1, 1.6), py + rand.between(5, 14));
+    drawLine(pen, x + thick * at, py, x + thick * at + rand.between(-1, 1.6), py + rand.between(5, 14));
   }
   for (let i = 0; i < radius * 1.5; i += 1) {
     const spread = rand.between(-0.5, 1.5);
     const py = base + rand.between(-2, radius * 0.16) * (1 - Math.abs(spread - 0.5) * 0.7);
     pen.lineWidth = rand.between(1, 1.9);
-    line(pen, x + spread * radius, py, x + spread * radius + rand.between(8, 26), py + rand.between(-0.8, 0.8));
+    drawLine(pen, x + spread * radius, py, x + spread * radius + rand.between(8, 26), py + rand.between(-0.8, 0.8));
   }
 }
 
@@ -256,7 +256,7 @@ export function engraveCloud(pen, { x, y, size, seed, paper, ink }) {
     const reach = size * rand.between(0.3, 1.5);
     const px = x + rand.between(-1.7, 1.1) * size;
     pen.lineWidth = rand.between(1.2, 2.2);
-    line(pen, px, y + size * 0.12 + i * 0.3, px + reach * 0.5, y + size * 0.12 + i * 0.3);
+    drawLine(pen, px, y + size * 0.12 + i * 0.3, px + reach * 0.5, y + size * 0.12 + i * 0.3);
   }
 }
 
@@ -267,7 +267,7 @@ export function engraveLake(pen, { left, right, top, bottom, seed, paper, ink })
   pen.strokeStyle = ink;
   pen.lineCap = 'round';
   pen.lineWidth = 2;
-  line(pen, left, top, right, top);
+  drawLine(pen, left, top, right, top);
   let y = top + 5;
   while (y < bottom) {
     const depth = (y - top) / (bottom - top);
@@ -276,14 +276,14 @@ export function engraveLake(pen, { left, right, top, bottom, seed, paper, ink })
       const center = Math.abs((x - (left + right) / 2) / (right - left));
       const reach = mix(30, 120, depth) * rand.between(0.4, 1.6);
       pen.lineWidth = mix(1.4, 2.4, depth) * rand.between(0.8, 1.2);
-      if (rand() > mix(0.62, 0.05, center * 2)) line(pen, x, y, Math.min(right, x + reach), y);
+      if (rand() > mix(0.62, 0.05, center * 2)) drawLine(pen, x, y, Math.min(right, x + reach), y);
       x += reach + mix(8, 40, depth) * rand.between(0.5, 1.8);
     }
     y += mix(5, 9, depth);
   }
 }
 
-function line(pen, x1, y1, x2, y2) {
+export function drawLine(pen, x1, y1, x2, y2) {
   pen.beginPath();
   pen.moveTo(x1, y1);
   pen.lineTo(x2, y2);
@@ -306,7 +306,7 @@ export function engraveTuft(pen, { x, y, size, rand, ink, blades = 13 }) {
   pen.lineWidth = 1.2;
   for (let i = 0; i < 4; i += 1) {
     const px = x + rand.between(-0.4, 0.4) * size;
-    line(pen, px, y + rand.between(1, 5), px + size * rand.between(0.3, 0.8), y + rand.between(1, 5));
+    drawLine(pen, px, y + rand.between(1, 5), px + size * rand.between(0.3, 0.8), y + rand.between(1, 5));
   }
 }
 
@@ -331,30 +331,6 @@ export function engraveReeds(pen, { x, y, size, rand, ink, stems = 11 }) {
   }
 }
 
-function trailPoints({ at, from, to }) {
-  return Array.from({ length: to - from + 1 }, (_, i) => ({ x: at(from + i), y: from + i, down: i / (to - from) }));
-}
-
-export function engraveTrail(pen, { at, from, to, casing, dash }) {
-  const points = trailPoints({ at, from, to });
-  pen.lineCap = 'round';
-  pen.strokeStyle = casing;
-  points.slice(1).forEach((point, i) => {
-    pen.lineWidth = mix(8, 19, point.down);
-    line(pen, points[i].x, points[i].y, point.x, point.y);
-  });
-  if (!dash) return;
-  pen.strokeStyle = dash;
-  let walked = 0;
-  points.slice(1).forEach((point, i) => {
-    const step = Math.hypot(point.x - points[i].x, point.y - points[i].y);
-    const pace = mix(11, 25, point.down);
-    pen.lineWidth = mix(2.6, 6.2, point.down);
-    if (walked % pace < pace * 0.42) line(pen, points[i].x, points[i].y, point.x, point.y);
-    walked += step;
-  });
-}
-
 export function engraveMeadow(pen, { left = 0, width, top, bottom, seed, paper, ink, tufts, dashes, minTuft = 9, maxTuft = 46 }) {
   const rand = random(seed);
   const shape = noise(seed + 1);
@@ -375,7 +351,7 @@ export function engraveMeadow(pen, { left = 0, width, top, bottom, seed, paper, 
     if (shape.layered(x / 210, y / 44, 3) < 0.02 - rand() * 0.16) continue;
     pen.lineWidth = mix(0.8, 1.9, depth) * rand.between(0.75, 1.2);
     const reach = mix(6, 26, depth) * rand.between(0.5, 1.4);
-    line(pen, x, y, x + reach, y + rand.between(-1.2, 1.2));
+    drawLine(pen, x, y, x + reach, y + rand.between(-1.2, 1.2));
   }
   const plants = Array.from({ length: tufts }, () => {
     const x = left + rand() * width;

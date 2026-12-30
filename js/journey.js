@@ -1,4 +1,4 @@
-import { footpath } from './valley.js';
+import { skyline } from './valley.js';
 
 export const STOPS = ['home', 'experience', 'projects', 'elsewhere'];
 const FADE_OUT = 160;
@@ -19,11 +19,11 @@ export class Journey {
     Object.assign(this, { herd, guide, still, pages: new Map(), trip: 0 });
     this.stop = document.body.dataset.stop;
     guide.place(this.stop);
-    this.watchFlags(document.querySelector('main'));
+    this.watchMarkers(document.querySelector('main'));
     document.addEventListener('click', (event) => this.follow(event));
     document.addEventListener('keydown', (event) => this.stroll(event));
     window.addEventListener('popstate', () => this.go(stopAt(window.location.href)));
-    document.fonts.ready.then(() => this.pitchFlags());
+    document.fonts.ready.then(() => this.placeMarkers());
   }
 
   prefetch() {
@@ -99,19 +99,19 @@ export class Journey {
     main.classList.add('arriving');
     document.querySelector('main').replaceWith(main);
     document.title = page.title;
-    this.watchFlags(main);
+    this.watchMarkers(main);
     const heading = main.querySelector('h1');
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }
 
-  watchFlags(main) {
-    this.flagWatch?.disconnect();
-    this.flagWatch = new ResizeObserver(() => this.pitchFlags());
-    this.flagWatch.observe(main);
+  watchMarkers(main) {
+    this.markerWatch?.disconnect();
+    this.markerWatch = new ResizeObserver(() => this.placeMarkers());
+    this.markerWatch.observe(main);
   }
 
-  pitchFlags() {
+  placeMarkers() {
     const list = document.querySelector('.climb');
     if (!list) return;
     const { unit, sceneTop, half, target, canvas } = this.herd;
@@ -119,7 +119,7 @@ export class Journey {
     const box = list.getBoundingClientRect();
     list.querySelectorAll('li').forEach((row) => {
       const y = (box.top - stage.top + row.offsetTop) / unit + sceneTop;
-      const x = stage.left + (footpath(y) - target + half) * unit;
+      const x = stage.left + (skyline(y) - target + half) * unit;
       row.style.setProperty('--reach', `${Math.max(0, box.left - x)}px`);
     });
   }

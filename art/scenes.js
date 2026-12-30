@@ -1,8 +1,9 @@
 import { NIGHT, PALETTE, clamp, mix, noise, random, smooth } from '../js/ink.js';
-import { PEAK, VALLEY, footpath } from '../js/valley.js';
+import { PEAK, VALLEY } from '../js/valley.js';
 import {
-  BARE, engraveCloud, engraveLake, engraveMeadow, engraveReeds, engraveRelief, engraveTrail, engraveTree, engraveTuft,
+  BARE, engraveCloud, engraveLake, engraveMeadow, engraveReeds, engraveRelief, engraveTree, engraveTuft,
 } from './scenery.js';
+import { engraveTrail, layTrail, shadeWall, treadTrail } from './trail.js';
 import { washShape, watercolor } from './watercolor.js';
 
 const { ink, paper } = PALETTE;
@@ -27,7 +28,8 @@ const DAYLIGHT = {
   meadow: ['#a3b88d', '#cebc84', '#d4ac8e', '#d09da5'],
   plains: ['#ccb682', '#d3a88b', '#cd98a4', '#d0b088'],
   trees: ['#8ab1a2', '#8caac8'],
-  trail: paper,
+  trail: ['#ecd3a2', '#ebcba6', '#e3bfae'],
+  ledge: '#7f8fc9',
 };
 
 const MOONLIGHT = {
@@ -45,7 +47,8 @@ const MOONLIGHT = {
   meadow: ['#4b6b80', '#586a90', '#635f90', '#75618c'],
   plains: ['#6a6590', '#75618c', '#7d5f86', '#5a5f92'],
   trees: ['#33647a', '#3a5a94'],
-  trail: '#b9b8d6',
+  trail: ['#b3aed2', '#a5a2cf', '#959bcd'],
+  ledge: '#1c2a63',
 };
 
 const within = (from, to, ease, x) => smooth(from - ease, from, x) * (1 - smooth(to, to + ease, x));
@@ -73,6 +76,7 @@ function snowPeak({ x: center, apex, base, reach, seed }) {
   const crest = rock.layered(center / 62, 6.5, 5);
   return {
     left: center - reach, width: reach * 2, paper, seed, depthSteps: 420, density: 1.2,
+    cone: { x: center, reach, rise: base - apex, depth: 2.1 },
     groundNear: base + 120, groundFar: base - 120, bias: -0.02, shadow: [0.42, 1.02], stipple: 0.006,
     elevation: (x, z) => {
       const dx = (x - center) / reach;
@@ -217,6 +221,19 @@ const RELIEFS = {
   dunes: [sandDunes({ left: 8500, right: GROUND.right })],
 };
 
+const TRAIL = layTrail({
+  peak: RELIEFS.peaks[1],
+  approach: [[3870, 1400, 60], [3925, 1335, 44], [3985, 1296, 32]],
+  route: [
+    [72, 0], [52, 0.05], [56, 0.1], [105, 0.175], [140, 0.23], [150, 0.255], [125, 0.29], [95, 0.315], [45, 0.38], [22, 0.415], [0, 0.418],
+    [-90, 0.45], [-180, 0.485], [-230, 0.51], [-290, 0.545], [-342, 0.585], [-347, 0.6], [-315, 0.635], [-262, 0.67], [-250, 0.688],
+    [-262, 0.705], [-310, 0.738], [-338, 0.757], [-360, 0.758], [-450, 0.78], [-540, 0.805], [-600, 0.825], [-660, 0.85], [-706, 0.875],
+    [-706, 0.888], [-670, 0.91], [-625, 0.94], [-600, 0.965], [-620, 1],
+  ],
+  seed: 77,
+  meadow: 1260,
+});
+
 const CLOUDS = [
   { x: 1090, y: 690, size: 104, seed: 2 },
   { x: 2010, y: 442, size: 82, seed: 6 },
@@ -257,6 +274,28 @@ function engraveShore(pen) {
   });
 }
 
+function alongTrail(left, width, { peaks, hills, meadow }, draw) {
+  const strokes = washShape(width, height, (pen) => {
+    pen.translate(-left, 0);
+    draw(pen);
+  });
+  return washShape(width, height, (pen) => {
+    pen.drawImage(peaks, -3, 0);
+    pen.globalCompositeOperation = 'destination-out';
+    pen.drawImage(hills, 0, 0);
+    pen.globalCompositeOperation = 'source-over';
+    pen.drawImage(meadow, 0, 0);
+    const grass = pen.createLinearGradient(0, 1310, 0, 1400);
+    grass.addColorStop(0, `${WHITE}00`);
+    grass.addColorStop(1, WHITE);
+    pen.globalCompositeOperation = 'destination-out';
+    pen.fillStyle = grass;
+    pen.fillRect(0, 1310, width, height);
+    pen.globalCompositeOperation = 'source-in';
+    pen.drawImage(strokes, 0, 0);
+  });
+}
+
 function engraveValley(left, width) {
   const layer = (draw) => washShape(width, height, (pen) => {
     pen.translate(-left, 0);
@@ -265,11 +304,9 @@ function engraveValley(left, width) {
   const reliefs = (name) => layer((pen) => RELIEFS[name]
     .filter((one) => one.left < left + width && one.left + one.width > left)
     .forEach((one) => engraveRelief(pen, { height, paper: WHITE, ink, ...one })));
-  const trail = { at: footpath, from: PEAK.summit, to: PEAK.foot };
-  return {
+  const layers = {
     ranges: reliefs('ranges'),
     peaks: reliefs('peaks'),
-    trail: layer((pen) => engraveTrail(pen, { ...trail, casing: WHITE, dash: ink })),
     volcano: reliefs('volcano'),
     clouds: layer((pen) => CLOUDS.forEach((one) => engraveCloud(pen, { ...one, paper: WHITE, ink }))),
     lake: layer((pen) => LAKES.forEach((one) => engraveLake(pen, { ...one, paper: WHITE, ink }))),
@@ -282,6 +319,10 @@ function engraveValley(left, width) {
       });
       engraveShore(pen);
     }),
+  };
+  return {
+    ...layers,
+    trail: alongTrail(left, width, layers, (pen) => engraveTrail(pen, TRAIL, { seed: 78, paper: WHITE, ink })),
     trees: layer((pen) => TREES.forEach((one) => {
       engraveTree(pen, { ...one, shade: -0.02, rand: random(one.x), paper: WHITE, ink, trunk: true });
     })),
@@ -428,11 +469,23 @@ function paintValley(left, width, look, layers) {
   return dry();
 }
 
-function glazeTrail(pen, color) {
+function paintTrail(pen, left, width, look, layers) {
+  const { wash, dry } = watercolor({ left, width, height, paper: look.paper, seed: 31 });
+  wash({
+    replace: false,
+    tint: { colors: look.trail, hue: (x, y, bloom) => 0.35 + bloom * 1.6, amount: (x, y, bloom, back) => 0.92 + back * 0.5 },
+  });
+  const tread = alongTrail(left, width, layers, (sheet) => treadTrail(sheet, TRAIL, WHITE));
+  const surface = tread.getContext('2d');
+  surface.globalCompositeOperation = 'source-in';
+  surface.drawImage(dry(), 0, 0, width, height);
   pen.save();
-  pen.globalAlpha = 0.9;
-  engraveTrail(pen, { at: footpath, from: PEAK.summit, to: PEAK.foot, casing: color });
+  pen.globalAlpha = 0.55;
+  pen.globalCompositeOperation = 'multiply';
+  pen.filter = 'blur(1.5px)';
+  pen.drawImage(alongTrail(left, width, layers, (sheet) => shadeWall(sheet, TRAIL, look.ledge)), 0, 0);
   pen.restore();
+  pen.drawImage(tread, 0, 0);
 }
 
 function valleyWindow(tile, look) {
@@ -444,9 +497,7 @@ function valleyWindow(tile, look) {
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(paint, 0, 0, width, height);
     if (look.stars) pen.drawImage(starfield(left, width, layers), 0, 0);
-    pen.translate(-left, 0);
-    glazeTrail(pen, look.trail);
-    pen.translate(left, 0);
+    paintTrail(pen, left, width, look, layers);
     pen.drawImage(linework(layers, width, look.ink), 0, 0);
   });
 }

@@ -242,17 +242,20 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
-.tile .night {
+.tile .night,
+.marker .night {
   display: none;
   opacity: 0;
   transition: opacity var(--nightfall) ease-out;
 }
 
-.settled .tile .night {
+.settled .tile .night,
+.settled .marker .night {
   display: block;
 }
 
-[data-theme="night"] .tile .night {
+[data-theme="night"] .tile .night,
+[data-theme="night"] .marker .night {
   display: block;
   opacity: 1;
 }
@@ -419,7 +422,7 @@ main h1:focus {
   line-height: 1.3;
 }
 
-.flag {
+.marker {
   display: none;
 }
 
@@ -451,7 +454,7 @@ main h1:focus {
 
 @keyframes stretch {
   from {
-    scale: 0 1;
+    clip-path: inset(0 0 0 100%);
   }
 }
 
@@ -577,57 +580,37 @@ main h1:focus {
   .climb li::before {
     content: "";
     position: absolute;
-    top: -1.5px;
+    top: -2px;
     right: 100%;
-    width: var(--reach, 0);
-    height: 1.5px;
-    transform-origin: right;
-    background: var(--ink);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--paper) 70%, transparent);
+    width: max(0px, var(--reach, 0px) - 18 * var(--unit));
+    height: 3px;
+    background: radial-gradient(circle, var(--ink) 1px, transparent 1.4px) right / 8px 3px round;
+    opacity: 0.62;
   }
 
-  .flag {
+  .marker {
     position: absolute;
-    top: -38px;
-    right: calc(100% + var(--reach, 0px) - 25px);
+    top: calc(-124 * var(--unit));
+    right: calc(100% + var(--reach, 0px) - 86 * var(--unit));
     display: block;
-    width: 28px;
-    height: 38px;
-    overflow: visible;
-    fill: var(--flag);
-    stroke: #1f419f;
-    stroke-width: 1.6;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    transform-origin: 14% 100%;
-    filter: drop-shadow(0 0 1px #f1ebdb) drop-shadow(0 0 1.5px #f1ebdb) drop-shadow(0 0 1.5px #f1ebdb);
+    width: calc(170 * var(--unit));
+    height: calc(170 * var(--unit));
+    pointer-events: none;
+    transform-origin: 49% 73%;
   }
 
-  .climb li:nth-child(1) {
-    --flag: #dcc182;
-  }
-
-  .climb li:nth-child(2) {
-    --flag: #d79ca7;
-  }
-
-  .climb li:nth-child(3) {
-    --flag: #87b5bc;
-  }
-
-  .climb li:nth-child(4) {
-    --flag: #a59ecd;
-  }
-
-  .climb li:nth-child(5) {
-    --flag: #98b795;
+  .marker img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
 
   .arriving .climb li::before {
     animation: stretch 320ms cubic-bezier(0.2, 0, 0, 1) calc(var(--glide) + (4 - var(--turn, 0)) * 70ms) backwards;
   }
 
-  .arriving .flag {
+  .arriving .marker {
     animation: plant 300ms cubic-bezier(0.2, 0, 0, 1) calc(var(--glide) + 180ms + (4 - var(--turn, 0)) * 70ms) backwards;
   }
 

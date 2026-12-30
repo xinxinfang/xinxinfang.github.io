@@ -11,7 +11,7 @@ const WHITE = '#ffffff';
 const TILE = VALLEY.width / VALLEY.tiles;
 const MARGIN = 240;
 const GROUND = { left: -300, right: VALLEY.width + 300 };
-const SUN = { x: 742, y: 452, radius: 96 };
+const SUN = { x: 2540, y: 390, radius: 96 };
 
 const DAYLIGHT = {
   paper,

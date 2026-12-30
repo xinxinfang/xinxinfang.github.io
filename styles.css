@@ -522,7 +522,7 @@ main h1:focus {
   }
 
   .plates {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: clamp(1.5rem, 3vw, 3.5rem);
     margin-top: 1.75rem;
   }
@@ -535,7 +535,7 @@ main h1:focus {
   }
 
   .plates p {
-    max-width: 29rem;
+    max-width: 32rem;
     font-size: 1.0625rem;
     line-height: 1.45;
   }
@@ -673,6 +673,11 @@ main h1:focus {
 @media (min-width: 72rem) and (max-width: 82rem) {
   [data-stop="experience"] {
     --camera: 4720;
+  }
+
+  .plates p {
+    font-size: 1rem;
+    line-height: 1.4;
   }
 
   .experience {

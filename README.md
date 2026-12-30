@@ -4,4 +4,7 @@
 
 Hi, I’m Xinxin! I’m at Columbia University studying applied mathematics and statistics. This website is to store and show all my projects. I hope you find them useful (or cool)! I like making whatever comes to mind or whatever I need in the moment.
 
-- [Play the chess trainer](https://chess-trainer-xf.vercel.app)
+## Projects
+
+- [Poker Trainer](https://kicker-trainer.vercel.app/): practice No-Limit Hold’em one decision at a time and get every answer graded against a solver.
+- [Chess Trainer/Analyzer](https://chess-trainer-xf.vercel.app/#analysis): solve puzzles, learn openings, and get your own games graded from Brilliant to Blunder.

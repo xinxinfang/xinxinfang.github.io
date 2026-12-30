@@ -386,6 +386,13 @@ main h1:focus {
   letter-spacing: -0.012em;
 }
 
+.plates h2 small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.125rem;
+  letter-spacing: 0;
+}
+
 .plates p {
   margin-top: 0.5rem;
 }

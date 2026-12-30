@@ -7,6 +7,7 @@ import { OUTFITS, WARES } from './outfits.js';
 import { paintParticle } from './particles.js';
 import { TRICKS } from './tricks.js';
 import { PLAINS, VALLEY } from './valley.js';
+import { blowWhirlwind, castWhirlwind, paintWhirlwind, restWhirlwind, whirlwindCostume } from './whirlwind.js';
 
 const GAITS = { prance: prance.at, amble: amble.at, gallop: gallop.at, graze, idle, nap };
 const SPEED = { prance: prance.speed, amble: amble.speed };
@@ -14,11 +15,13 @@ const EASE_SECONDS = 0.4;
 const BOW_SECONDS = 0.95;
 const TURN = { look: 11, follow: 10, narrowest: 0.3, hop: 9 };
 const PACE_CHANGE = 8;
+const FALL = 7;
 const SPRINT = 380;
 const LIE_DOWN_SECONDS = 0.9;
 const RUN_CLOCK = 1.35;
 const GROUND = { line: 1294, far: 1306, audience: 1366, stage: 1436, near: 1452 };
-const REPERTOIRE = ['popper', 'tennis', 'guitar', 'dressUp', 'capture', 'backflip', 'piano', 'serenade', 'maracas', 'pronk'];
+const WHIRLWIND = 'whirlwind';
+const REPERTOIRE = ['popper', WHIRLWIND, 'tennis', 'guitar', 'dressUp', 'capture', 'backflip', 'piano', 'serenade', 'maracas', 'pronk'];
 const between = (low, high) => low + Math.random() * (high - low);
 const ease = (value) => value * value * (3 - 2 * value);
 const scaleAt = (y) => mix(1.06, 1.88, (y - GROUND.far) / (GROUND.near - GROUND.far));
@@ -36,12 +39,14 @@ class Alpaca {
     this.pace = 0;
     this.follow = new Follow();
     this.size = 1;
+    this.rise = 0;
     this.anchor = 122;
     this.mood = Math.random() * 6;
     this.clock = Math.random() * 4;
     this.until = this.clock + between(0.5, 4);
     this.trick = null;
     this.duet = null;
+    this.storm = null;
     this.run = null;
     this.halted = false;
     this.cues = new Set();
@@ -60,7 +65,7 @@ class Alpaca {
   }
 
   get free() {
-    return !this.trick && !this.duet && !this.run;
+    return !this.trick && !this.duet && !this.storm && !this.run;
   }
 
   point(x, y) {
@@ -98,7 +103,8 @@ export class Herd {
     this.ctx = canvas.getContext('2d');
     this.resting = false;
     this.particles = [];
-    this.bag = [...REPERTOIRE];
+    this.repertoire = REPERTOIRE.filter((name) => !still || name !== WHIRLWIND);
+    this.bag = [...this.repertoire];
     this.wardrobe = shuffled(OUTFITS);
     this.danceUntil = 0;
     this.time = 0;
@@ -107,6 +113,7 @@ export class Herd {
     this.frame = 0;
     this.glide = null;
     this.duet = null;
+    this.storm = null;
     this.alpacas = [];
     this.measure();
     this.alpacas = [...meadowHerd(this.view()), ...caravanHerd(this.view())];
@@ -161,7 +168,7 @@ export class Herd {
   }
 
   view() {
-    return { left: this.left, right: this.right, unit: this.unit, half: this.half };
+    return { left: this.left, right: this.right, unit: this.unit, half: this.half, camera: this.camera, sceneTop: this.sceneTop };
   }
 
   travel(seconds) {
@@ -201,14 +208,18 @@ export class Herd {
   perform(alpaca) {
     if (!alpaca.free) return;
     const name = this.nextAct(alpaca);
-    if (DUETS[name]) this.pair(name, alpaca, this.partnerFor(alpaca));
+    if (name === WHIRLWIND) this.whirl(alpaca);
+    else if (DUETS[name]) this.pair(name, alpaca, this.partnerFor(alpaca));
     else this.solo(name, alpaca);
     this.wake();
   }
 
   nextAct(alpaca) {
-    const fits = (name) => TRICKS[name] || (!alpaca.roped && !this.duet && this.partnerFor(alpaca));
-    if (!this.bag.some(fits)) this.bag.push(...shuffled(REPERTOIRE));
+    const fits = (name) => {
+      if (name === WHIRLWIND) return !alpaca.roped && this.alpacas.every(({ free }) => free);
+      return TRICKS[name] || (!alpaca.roped && !this.duet && this.partnerFor(alpaca));
+    };
+    if (!this.bag.some(fits)) this.bag.push(...shuffled(this.repertoire));
     return this.bag.splice(this.bag.findIndex(fits), 1)[0];
   }
 
@@ -250,8 +261,29 @@ export class Herd {
     this.onAct?.(act.label);
   }
 
+  whirl(hero) {
+    this.storm = castWhirlwind({ ...this.view(), hero, crowd: this.alpacas.filter((alpaca) => alpaca !== hero && Math.abs(alpaca.x - this.camera) < this.half + 120), resting: this.resting });
+    this.storm.cast.forEach((alpaca) => {
+      alpaca.storm = this.storm;
+      alpaca.restart(alpaca === hero ? 0.3 : 0.7);
+    });
+    this.onAct?.('An alpaca rides in on a cloud and fans up a whirlwind.');
+  }
+
+  endWhirl() {
+    const { cast } = this.storm;
+    restWhirlwind(this.storm, this.camera);
+    this.storm = null;
+    this.nextMeeting = this.time + between(20, 36);
+    cast.forEach((alpaca) => {
+      alpaca.storm = null;
+      this.settle(alpaca, this.resting ? LIE_DOWN_SECONDS : EASE_SECONDS);
+    });
+  }
+
   dropEverything() {
     if (this.duet) this.endDuet();
+    if (this.storm) this.endWhirl();
     this.alpacas.forEach((alpaca) => { alpaca.trick = null; });
   }
 
@@ -303,14 +335,14 @@ export class Herd {
   }
 
   get busy() {
-    return this.glide || this.duet || this.particles.length > 0 || this.alpacas.some(({ trick, easing }) => trick || easing < 1);
+    return this.glide || this.duet || this.storm || this.particles.length > 0 || this.alpacas.some(({ trick, easing }) => trick || easing < 1);
   }
 
   wake() {
     if (this.frame || !this.visible || document.hidden) return;
     this.last = performance.now();
     const tick = (now) => {
-      const seconds = Math.min(0.05, (now - this.last) / 1000);
+      const seconds = clamp((now - this.last) / 1000, 0, 0.05);
       this.last = now;
       this.update(seconds);
       this.paint();
@@ -326,8 +358,9 @@ export class Herd {
     const halted = this.alpacas.some(({ roped, trick }) => roped && trick);
     this.alpacas.forEach((alpaca) => this.advance(alpaca, seconds, halted && alpaca.roped));
     if (this.duet) this.advanceDuet(seconds);
-    this.alpacas.forEach(({ follow, x, scale, shown }) => follow.step(x / scale, shown.lift ?? 0, seconds));
-    if (!this.duet && !this.paused && !this.glide && this.time > this.nextMeeting) this.meet();
+    if (this.storm && !blowWhirlwind(this.storm, seconds, this.view())) this.endWhirl();
+    this.alpacas.forEach(({ follow, x, scale, shown, rise }) => follow.step(x / scale, (shown.lift ?? 0) - rise / scale, seconds));
+    if (!this.duet && !this.storm && !this.paused && !this.glide && this.time > this.nextMeeting) this.meet();
     this.particles = this.particles.filter((bit) => {
       bit.age += seconds;
       const slow = Math.exp(-bit.drag * seconds);
@@ -365,7 +398,8 @@ export class Herd {
     alpaca.easing = Math.min(1, alpaca.easing + seconds / alpaca.ease);
     alpaca.gaze = mix(alpaca.facing, alpaca.gaze, Math.exp(-seconds * TURN.look));
     alpaca.turn = mix(alpaca.gaze, alpaca.turn, Math.exp(-seconds * TURN.follow));
-    if (alpaca.duet) return;
+    if (alpaca.duet || alpaca.storm) return;
+    alpaca.rise *= Math.exp(-seconds * FALL);
     if (alpaca.trick) {
       this.advanceTrick(alpaca, seconds);
       return;
@@ -511,9 +545,10 @@ export class Herd {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(unit * density, 0, 0, unit * density, -this.left * unit * density, -this.sceneTop * unit * density);
     if (duet?.act.dusk && duet.ready) this.paintDusk(ctx, duet);
-    this.paintRope(ctx);
+    if (!this.storm) this.paintRope(ctx);
     const seen = this.alpacas.filter(({ x }) => x > this.left - 220 && x < this.right + 220).sort((a, b) => a.y - b.y);
-    seen.filter((alpaca) => !alpaca.duet).forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
+    if (this.storm) paintWhirlwind(ctx, this.storm, this.view(), seen, (alpaca) => this.paintAlpaca(ctx, alpaca));
+    else seen.filter((alpaca) => !alpaca.duet).forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
     if (duet) {
       this.paintProps(ctx, duet, 'behind');
       duet.cast.forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
@@ -546,12 +581,12 @@ export class Herd {
   }
 
   paintAlpaca(ctx, alpaca) {
-    const { shown, scale, trick, duet, size, anchor } = alpaca;
+    const { shown, scale, trick, duet, storm, rise, size, anchor } = alpaca;
     if (size <= 0.02) return;
-    const height = clamp(-(shown.lift ?? 0) / 130);
+    const height = clamp((rise / scale - (shown.lift ?? 0)) / 130);
     ctx.save();
     ctx.translate(alpaca.x, alpaca.y);
-    ctx.globalAlpha = 0.34 * (1 - height * 0.6) * Math.min(1, size);
+    ctx.globalAlpha = 0.34 * (1 - height * 0.6) * (1 - clamp(rise / 420)) * Math.min(1, size);
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineCap = 'round';
     ctx.lineWidth = 1.7 * scale;
@@ -563,12 +598,13 @@ export class Herd {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    ctx.translate(0, -rise);
     const width = cardWidth(alpaca.turn);
     const hop = shown.folded ? 0 : (1 - Math.abs(alpaca.turn)) * TURN.hop;
     ctx.scale(width * scale, scale);
     ctx.translate(0, -anchor * (1 - size) - hop);
     ctx.scale(size, size);
-    const costume = trick?.wear?.(trick.time, alpaca) ?? (duet?.ready ? duet.act.wear?.[duet.cast.indexOf(alpaca)] : null);
+    const costume = trick?.wear?.(trick.time, alpaca) ?? (duet?.ready ? duet.act.wear?.[duet.cast.indexOf(alpaca)] : null) ?? (storm && whirlwindCostume(storm, alpaca));
     const pose = { ...alpaca.follow.dress(shown, Math.sign(width)), glance: cardWidth(alpaca.gaze) / width, clock: alpaca.clock };
     drawAlpaca(ctx, alpaca.sprites, pose, { ...alpaca.outfit, ...costume });
     ctx.restore();

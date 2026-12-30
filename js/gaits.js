@@ -81,7 +81,7 @@ export const gallop = gait({
     const gather = Math.cos(FULL * (phase - 0.42));
     const rock = Math.sin(FULL * (phase - 0.42));
     return {
-      lift: 1 - Math.abs(gather) * 9 + 7 * (1 - Math.abs(gather)),
+      lift: 8 - gather * gather * 16,
       tilt: rock * 0.12 - 0.03,
       arch: -gather * 8,
       stretch: 1 - gather * 0.06,

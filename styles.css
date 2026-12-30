@@ -339,7 +339,6 @@ main h1:focus {
   outline: none;
 }
 
-.fine,
 .when {
   color: var(--ink-soft);
 }
@@ -355,6 +354,30 @@ main h1:focus {
   height: auto;
   border-radius: 50%;
   filter: drop-shadow(0 0.9rem 1.2rem rgb(10 24 80 / 0.24));
+}
+
+.plate {
+  display: block;
+  border-radius: 50%;
+}
+
+.plate img {
+  transition: translate 250ms ease-out, rotate 250ms ease-out, scale 150ms ease-out;
+}
+
+.plate:active img {
+  scale: 0.96;
+}
+
+@media (hover: hover) {
+  .plates article:has(.plate:hover, h2 a:hover) .plate img {
+    translate: 0 -0.5rem;
+    rotate: -8deg;
+  }
+
+  .plates article:has(.plate:hover) h2 a {
+    text-decoration-color: currentColor;
+  }
 }
 
 .plates h2 {
@@ -492,6 +515,7 @@ main h1:focus {
   }
 
   .plates {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: clamp(1.5rem, 3vw, 3.5rem);
     margin-top: 1.75rem;
   }
@@ -504,7 +528,7 @@ main h1:focus {
   }
 
   .plates p {
-    max-width: 24rem;
+    max-width: 29rem;
     font-size: 1.0625rem;
     line-height: 1.45;
   }
@@ -723,6 +747,16 @@ main h1:focus {
 @media (prefers-reduced-motion: reduce) {
   a {
     transition: none;
+  }
+
+  .plate img {
+    transition: none;
+    translate: none !important;
+    rotate: none !important;
+  }
+
+  .plate:active img {
+    scale: none;
   }
 
   .arriving *,

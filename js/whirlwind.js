@@ -1,7 +1,7 @@
 import { STANDING } from './alpaca.js';
 import { blend, bounce, gallop, idle, nap, rear } from './gaits.js';
 import { PALETTE, clamp, mix, random, smooth } from './ink.js';
-import { BROW, cloth, tuckIntoWool } from './outfits.js';
+import { BROW, cloth, strokes, tieKnot, tuckIntoWool } from './outfits.js';
 
 const { ink, paper, blush, apricot, butter, sage, aqua, lilac, sand } = PALETTE;
 const FULL = Math.PI * 2;
@@ -308,7 +308,9 @@ function drawFan(ctx, t) {
   ctx.save();
   ctx.scale(size, size);
   const sway = clamp(-lag * 26, -26, 26) + Math.sin(t * 3.4) * 3;
-  brush(ctx, [[0, 30], [sway * 0.3, 42], [sway * 0.8, 54], [sway, 66]], 11, blush);
+  const tassel = [[0, 26], [sway * 0.3, 38], [sway * 0.8, 50], [sway, 62]];
+  brush(ctx, tassel, 14, ink);
+  brush(ctx, tassel, 10, blush);
   outlined(ctx, new Path2D('M-3.6 30 L-3 -22 L3 -22 L3.6 30 Z'), butter);
   const [left, right] = [blade(-1), blade(1)];
   const whole = new Path2D();
@@ -360,25 +362,27 @@ function drawCirclet(ctx, sprites, { clock: t }) {
   ctx.translate(4, -17);
   ctx.scale(size, size);
   ctx.translate(-4, 17);
-  [[1, 0], [11, 0.5]].forEach(([x, late]) => {
+  [[8.4, 0], [15, 0.5]].forEach(([x, late]) => {
     const wave = Math.sin(t * 4.2 - late * 2) * 8 - drag * 20;
-    const plume = Array.from({ length: 12 }, (_, i) => {
-      const s = i / 11;
-      return [x - s * s * 84 + Math.sin(s * 3 - t * 4.2 + late) * 5 * s, -23 - Math.sin(s * 2.15) * (58 + late * 16) + wave * s * s];
+    const plume = Array.from({ length: 28 }, (_, i) => {
+      const s = i / 27;
+      return [x - s * s * 84 + Math.sin(s * 3 - t * 4.2 + late) * 5 * s, -14 - late * 4 - Math.sin(s * 2.15) * (58 + late * 16) + wave * s * s];
     });
     brush(ctx, plume, 11, ink);
     brush(ctx, plume, 6, blush);
   });
   cloth(ctx, BROW.band, butter, sprites);
-  tuckIntoWool(ctx, sprites.tones, BROW.wool, BROW.cover);
-  ctx.translate(12.6, -20.6);
+  strokes(ctx, 'M-11 -13.6 Q3.8 -14.6 19.6 -20.4 M-11.4 -17.6 Q3.8 -18.8 19.6 -23.8', ink, 0.9);
+  tuckIntoWool(ctx, sprites, BROW.wool);
+  tieKnot(ctx, { ...BROW.knot, turn: Math.sin(t * 4.2) * 0.18 - drag * 0.5, fill: blush }, sprites);
+  ctx.translate(12, -20);
   ctx.rotate(-0.28);
   ctx.scale(0.74, 0.74);
   cloth(ctx, 'M0 0 C-4 -6 -10 -4 -8 1 C-6 4 -2 3 1 0 C4 3 9 4 10 1 C11 -4 5 -6 1 0 Z', butter, sprites);
   ctx.restore();
 }
 
-const COSTUME = { held: drawHeldFan, hat: null, band: drawCirclet };
+const COSTUME = { held: drawHeldFan, hat: null, crest: drawCirclet };
 
 const PUFFS = {
   behind: [[-88, 6, 20], [-62, -6, 28], [-24, -12, 34], [18, -10, 33], [56, -4, 28], [84, 8, 19]],

@@ -19,6 +19,7 @@ const FALL = 7;
 const SPRINT = 380;
 const LIE_DOWN_SECONDS = 0.9;
 const RUN_CLOCK = 1.35;
+const TIES = { neck: { x: 18, y: -21 }, back: { x: -33, y: -12 } };
 const GROUND = { line: 1294, far: 1306, audience: 1366, stage: 1436, near: 1452 };
 const WHIRLWIND = 'whirlwind';
 const REPERTOIRE = ['popper', WHIRLWIND, 'tennis', 'guitar', 'dressUp', 'capture', 'backflip', 'piano', 'serenade', 'maracas', 'pronk'];
@@ -32,7 +33,7 @@ const kneel = (pose, progress) => ({ ...pose, tilt: (pose.tilt ?? 0) + Math.sin(
 
 class Alpaca {
   constructor({ x, y, sprites, mode, facing, outfit = {}, gap = 0 }) {
-    Object.assign(this, { x, y, sprites, mode, facing, outfit, gap });
+    Object.assign(this, { x, y, sprites, mode, facing, outfit, gap, ties: {} });
     this.home = y;
     this.turn = facing;
     this.gaze = facing;
@@ -301,7 +302,9 @@ export class Herd {
   nextOutfit(alpaca) {
     const next = this.wardrobe.shift();
     this.wardrobe.push(next);
-    return next === alpaca.outfit ? this.nextOutfit(alpaca) : next;
+    if (next === alpaca.outfit) return this.nextOutfit(alpaca);
+    const { back, neck } = alpaca.outfit;
+    return alpaca.roped ? { ...next, back: next.back ?? back, neck } : next;
   }
 
   dance(beat) {
@@ -545,10 +548,14 @@ export class Herd {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(unit * density, 0, 0, unit * density, -this.left * unit * density, -this.sceneTop * unit * density);
     if (duet?.act.dusk && duet.ready) this.paintDusk(ctx, duet);
-    if (!this.storm) this.paintRope(ctx);
     const seen = this.alpacas.filter(({ x }) => x > this.left - 220 && x < this.right + 220).sort((a, b) => a.y - b.y);
     if (this.storm) paintWhirlwind(ctx, this.storm, this.view(), seen, (alpaca) => this.paintAlpaca(ctx, alpaca));
-    else seen.filter((alpaca) => !alpaca.duet).forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
+    else {
+      const caravan = seen.filter(({ roped }) => roped).sort((a, b) => a.x - b.x);
+      caravan.forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
+      this.paintRope(ctx, caravan);
+      seen.filter(({ roped, duet: busy }) => !roped && !busy).forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
+    }
     if (duet) {
       this.paintProps(ctx, duet, 'behind');
       duet.cast.forEach((alpaca) => this.paintAlpaca(ctx, alpaca));
@@ -606,23 +613,36 @@ export class Herd {
     ctx.scale(size, size);
     const costume = trick?.wear?.(trick.time, alpaca) ?? (duet?.ready ? duet.act.wear?.[duet.cast.indexOf(alpaca)] : null) ?? (storm && whirlwindCostume(storm, alpaca));
     const pose = { ...alpaca.follow.dress(shown, Math.sign(width)), glance: cardWidth(alpaca.gaze) / width, clock: alpaca.clock };
-    drawAlpaca(ctx, alpaca.sprites, pose, { ...alpaca.outfit, ...costume });
+    const wear = { ...alpaca.outfit, ...costume };
+    drawAlpaca(ctx, alpaca.sprites, pose, alpaca.roped ? { ...wear, ...this.tiesOf(alpaca, wear) } : wear);
     ctx.restore();
   }
 
-  paintRope(ctx) {
-    const line = this.alpacas.filter(({ roped }) => roped).sort((a, b) => a.x - b.x);
+  tiesOf(alpaca, wear) {
+    const { unit, density } = this;
+    return Object.fromEntries(Object.entries(TIES).map(([slot, spot]) => [slot, wear[slot] && ((ctx, ...rest) => {
+      wear[slot](ctx, ...rest);
+      const { x, y } = ctx.getTransform().transformPoint(spot);
+      alpaca.ties[slot] = { x: x / (unit * density) + this.left, y: y / (unit * density) + this.sceneTop };
+    })]));
+  }
+
+  paintRope(ctx, line) {
     ctx.strokeStyle = PALETTE.field;
+    ctx.fillStyle = PALETTE.field;
     ctx.lineWidth = 2.2;
     line.slice(1).forEach((ahead, i) => {
       const behind = line[i];
       if (ahead.x - behind.x > behind.gap * 1.3 || behind.trick || ahead.trick || this.resting) return;
-      const from = behind.point(46, -128);
-      const to = ahead.point(-44, -88);
+      const from = behind.ties.neck;
+      const to = ahead.ties.back;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.quadraticCurveTo((from.x + to.x) / 2, Math.max(from.y, to.y) + 24, to.x, to.y);
       ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(to.x, to.y, 3, 0, Math.PI * 2);
+      ctx.fill();
     });
   }
 }

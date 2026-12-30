@@ -10,7 +10,7 @@ const NECK_BASE = { x: 33, y: -86 };
 const HEAD_SEAT = { x: 3, y: -57 };
 const NECK_LENGTH = -HEAD_SEAT.y;
 const NECK_SLICES = { most: 8, turnEach: 0.13 };
-const BODY_SLICES = { most: 7, turnEach: 0.045 };
+const BODY_SLICES = { most: 18, turnEach: 0.045 };
 const BODY_REACH = 46;
 const SEAM = 3;
 
@@ -151,14 +151,19 @@ function fleeceFill(pen, outline, points, { wool, mark, dark }, rand, grain, sha
   pen.restore();
 }
 
-export function drawHead(ctx, sprites, pose = {}, band = null) {
+const EAR_TUFT_EDGE = 'M-7 -16.6 C-9 -20 -5.6 -22.8 -3.4 -20.4 C-2.4 -23.4 1.8 -23.2 2.4 -20.2 C4.8 -22 7.6 -19.4 5.8 -16.6';
+const EAR_TUFT = new Path2D(EAR_TUFT_EDGE);
+const LOOSE_TUFT = new Path2D(`${EAR_TUFT_EDGE} C6 -13.8 2.4 -13 0.8 -14.8 C-1.4 -12.4 -6.4 -13 -7 -16.6 Z`);
+
+export function drawHead(ctx, sprites, pose = {}, wear = {}) {
   const { ear = 0, flop = 0, blink = 0, open = 0 } = pose;
+  const tuck = wear.tuck ?? Number(Boolean(wear.hat));
   const { wool, mark, line, halo, dark } = sprites.tones;
   const rim = dark ? halo : line;
   const earShape = (lean, near) => {
     ctx.save();
-    ctx.translate(near ? 0 : 7, -20);
-    ctx.rotate(lean);
+    ctx.translate(near ? -4 * tuck : 7 - 9 * tuck, -20 + tuck);
+    ctx.rotate(mix(lean, -1.92 + flop * 0.6 + ear * 0.25, tuck));
     const shape = new Path2D('M-4 2 C-7 -8 -5 -17 1 -23 C5 -15 5.5 -7 4 2 Z');
     ctx.lineWidth = dark ? 2.6 : 2.4;
     ctx.strokeStyle = rim;
@@ -170,11 +175,19 @@ export function drawHead(ctx, sprites, pose = {}, band = null) {
     ctx.fill(new Path2D('M-1 0 C-3 -7 -2 -13 1 -18 C2.6 -12 3 -6 2 0 Z'));
     ctx.restore();
   };
+  const topknot = (layer) => {
+    ctx.save();
+    ctx.translate(4, -10);
+    ctx.scale(1 + tuck * 0.06, 1 - tuck * 0.46);
+    ctx.translate(-4, 10);
+    place(ctx, layer);
+    ctx.restore();
+  };
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   earShape(0.24 - ear * 0.5 + flop, false);
   place(ctx, sprites.cheek.under);
-  place(ctx, sprites.topknot.under);
+  topknot(sprites.topknot.under);
 
   ctx.save();
   ctx.translate(12, 1);
@@ -194,13 +207,26 @@ export function drawHead(ctx, sprites, pose = {}, band = null) {
   ctx.fill(muzzle);
 
   place(ctx, sprites.cheek.over);
-  place(ctx, sprites.topknot.over);
+  topknot(sprites.topknot.over);
   ctx.fillStyle = wool;
   ctx.beginPath();
   ctx.ellipse(13, -8, 9, 7.4, 0.2, 0, Math.PI * 2);
   ctx.fill();
-  band?.(ctx, sprites, pose);
+  wear.crest?.(ctx, sprites, pose);
   earShape(-0.2 + ear * 0.6 + flop * 0.8, true);
+  if (tuck < 0.5) {
+    ctx.save();
+    if (wear.crest) {
+      ctx.translate(-0.2, -5.6);
+      ctx.scale(0.7, 0.7);
+    }
+    ctx.lineWidth = dark ? 2 : 2.4;
+    ctx.strokeStyle = rim;
+    ctx.stroke(wear.crest ? LOOSE_TUFT : EAR_TUFT);
+    ctx.fillStyle = wool;
+    ctx.fill(LOOSE_TUFT);
+    ctx.restore();
+  }
 
   ctx.fillStyle = PALETTE.blush;
   ctx.globalAlpha = dark ? 0.75 : 0.9;
@@ -295,7 +321,7 @@ export function drawNeckAndHead(ctx, sprites, pose, wear = {}) {
   ctx.rotate(top.turn);
   ctx.translate(HEAD_SEAT.x, 0);
   ctx.rotate((pose.neck ?? 0) + (pose.head ?? 0) - top.turn);
-  drawHead(ctx, sprites, pose, wear.band);
+  drawHead(ctx, sprites, pose, wear);
   wear.face?.(ctx, sprites, pose);
   wear.hat?.(ctx, sprites, pose);
   ctx.restore();

@@ -6,9 +6,9 @@ import { PROPS } from './outfits.js';
 const ROCK_TEMPO = 118;
 const CHEERS = [[1.2, 1.6, 22], [1.7, 2.1, 22], [2.2, 2.6, 22]];
 const CHANGE = [[0.24, 0.62, 24]];
-const DRESSING = { toss: 0.32, back: 0.5, neck: 0.85, face: 1, hat: 1.15 };
-const WORN_AT = { hat: [6, -38], face: [14, -8], neck: [4, -20], back: [-3, -6] };
-const PULLED_FROM = { hat: [40, -176], face: [48, -152], neck: [38, -112], back: [-3, -84] };
+const DRESSING = { toss: 0.32, back: 0.5, neck: 0.85, face: 1, hat: 1.15, crest: 1.15 };
+const WORN_AT = { hat: [6, -38], crest: [4, -28], face: [14, -8], neck: [4, -20], back: [-3, -6] };
+const PULLED_FROM = { hat: [40, -176], crest: [40, -172], face: [48, -152], neck: [38, -112], back: [-3, -84] };
 const PRONKS = [[0.1, 0.52, 38], [0.56, 0.98, 48], [1.02, 1.5, 58]];
 const airborne = (height, reach = 0) => STANDING.map((foot, i) => ({
   x: foot.x + (i % 2 ? -reach : reach),
@@ -97,6 +97,15 @@ function undress(alpaca, world) {
   });
 }
 
+function dropOn(ctx, since) {
+  const p = clamp(since / 0.3);
+  const squash = thud(since - 0.3);
+  ctx.translate(6, -25 - 190 * (1 - p * p));
+  ctx.rotate(Math.sin(since * 16) * 0.28 * (1 - p));
+  ctx.scale(1 + squash * 0.24, 1 - squash * 0.3);
+  ctx.translate(-6, 25);
+}
+
 const ARRIVALS = {
   back: (ctx, since) => {
     const p = clamp(since / 0.42);
@@ -119,28 +128,25 @@ const ARRIVALS = {
     ctx.translate(away * 46, away * -34 + thud(since - 0.24) * 2.5);
     ctx.rotate(away * 1.1);
   },
-  hat: (ctx, since) => {
-    const p = clamp(since / 0.3);
-    const squash = thud(since - 0.3);
-    ctx.translate(6, -25 - 190 * (1 - p * p));
-    ctx.rotate(Math.sin(since * 16) * 0.28 * (1 - p));
-    ctx.scale(1 + squash * 0.24, 1 - squash * 0.3);
-    ctx.translate(-6, 25);
-  },
+  hat: dropOn,
+  crest: dropOn,
 };
 
-const LANDED = 0.24;
+const LANDED = { back: 0.42, neck: 0.24, face: 0.26, hat: 0.3, crest: 0.3 };
 
 function dressing(outfit, t) {
-  return Object.fromEntries(Object.entries(ARRIVALS).map(([slot, move]) => [slot, (ctx, sprites, pose) => {
+  const slots = Object.entries(ARRIVALS).map(([slot, move]) => {
     const since = t - DRESSING[slot];
-    if (since <= 0 || !outfit[slot]) return;
-    ctx.save();
-    ctx.globalAlpha *= smooth(0, 0.09, since);
-    move(ctx, since);
-    outfit[slot](ctx, since < LANDED ? null : sprites, pose);
-    ctx.restore();
-  }]));
+    if (since <= 0 || !outfit[slot]) return [slot, null];
+    return [slot, (ctx, sprites, pose) => {
+      ctx.save();
+      ctx.globalAlpha *= smooth(0, 0.09, since);
+      move(ctx, since);
+      outfit[slot](ctx, since < LANDED[slot] ? null : sprites, pose);
+      ctx.restore();
+    }];
+  });
+  return { ...Object.fromEntries(slots), tuck: outfit.hat ? smooth(0.22, 0.3, t - DRESSING.hat) : 0 };
 }
 
 export const TRICKS = {

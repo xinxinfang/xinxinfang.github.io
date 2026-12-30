@@ -151,7 +151,8 @@ function fleeceFill(pen, outline, points, { wool, mark, dark }, rand, grain, sha
   pen.restore();
 }
 
-export function drawHead(ctx, sprites, { ear = 0, flop = 0, blink = 0, open = 0 } = {}) {
+export function drawHead(ctx, sprites, pose = {}, band = null) {
+  const { ear = 0, flop = 0, blink = 0, open = 0 } = pose;
   const { wool, mark, line, halo, dark } = sprites.tones;
   const rim = dark ? halo : line;
   const earShape = (lean, near) => {
@@ -198,6 +199,7 @@ export function drawHead(ctx, sprites, { ear = 0, flop = 0, blink = 0, open = 0 
   ctx.beginPath();
   ctx.ellipse(13, -8, 9, 7.4, 0.2, 0, Math.PI * 2);
   ctx.fill();
+  band?.(ctx, sprites, pose);
   earShape(-0.2 + ear * 0.6 + flop * 0.8, true);
 
   ctx.fillStyle = PALETTE.blush;
@@ -293,7 +295,7 @@ export function drawNeckAndHead(ctx, sprites, pose, wear = {}) {
   ctx.rotate(top.turn);
   ctx.translate(HEAD_SEAT.x, 0);
   ctx.rotate((pose.neck ?? 0) + (pose.head ?? 0) - top.turn);
-  drawHead(ctx, sprites, pose);
+  drawHead(ctx, sprites, pose, wear.band);
   wear.face?.(ctx, sprites, pose);
   wear.hat?.(ctx, sprites, pose);
   ctx.restore();

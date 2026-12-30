@@ -145,12 +145,11 @@ const faces = {
   },
 };
 
-const KNOT = [-16.4, -26.6];
-
 function downhill(ctx) {
   const { a, b, c, d } = ctx.getTransform();
   const side = Math.sign(a * d - b * c) || 1;
-  return Math.atan2(-c * side, a * side);
+  const down = Math.atan2(-c * side, a * side);
+  return down * (1 - smooth(2, Math.PI, Math.abs(down)));
 }
 
 function around([px, py], [x, y], turn) {
@@ -158,7 +157,7 @@ function around([px, py], [x, y], turn) {
   return [px + dx * Math.cos(turn) - dy * Math.sin(turn), py + dx * Math.sin(turn) + dy * Math.cos(turn)];
 }
 
-function cloth(ctx, path, fill, sprites) {
+export function cloth(ctx, path, fill, sprites) {
   const outline = new Path2D(path);
   if (!sprites || sprites.tones.dark) {
     ctx.strokeStyle = paper;
@@ -181,8 +180,7 @@ function shadow(ctx, path) {
   ctx.restore();
 }
 
-function tuckIntoWool(ctx, { wool, line, halo, dark }) {
-  const dips = [[-13.4, -30], [-8.6, -26.4], [-2, -24.8], [3.2, -24.4], [9.8, -25.2], [14, -26.4], [18, -30]];
+export function tuckIntoWool(ctx, { wool, line, halo, dark }, dips, cover) {
   const curls = dips.slice(1).map(([x, y], i) => {
     const [fromX, fromY] = dips[i];
     const [dx, dy] = [x - fromX, y - fromY];
@@ -190,8 +188,21 @@ function tuckIntoWool(ctx, { wool, line, halo, dark }) {
     return `C${fromX - dy * plump - dx * 0.12} ${fromY + dx * plump} ${x - dy * plump + dx * 0.12} ${y + dx * plump} ${x} ${y}`;
   }).join(' ');
   ctx.fillStyle = wool;
-  ctx.fill(new Path2D(`M${dips[0]} ${curls} L15 -32 Q2 -29 -11 -33 Z`));
+  ctx.fill(new Path2D(`M${dips[0]} ${curls} ${cover} Z`));
   strokes(ctx, `M${dips[0]} ${curls}`, dark ? halo : line, dark ? 1 : 1.6);
+}
+
+function tieKnot(ctx, { at, size, turn, fill }, sprites) {
+  const loose = (x, y) => around([0, 0], [x, y], turn);
+  ctx.save();
+  ctx.translate(...at);
+  ctx.scale(size, size);
+  [[loose(-12.6, 5.6), loose(-8.6, 14.6)], [loose(-5.6, 14.6), loose(1.4, 17.6)]].forEach(([wide, end]) => {
+    cloth(ctx, `M0 0 Q${wide} ${end} Q${around(end, wide, -0.7)} 0 0 Z`, fill, sprites);
+  });
+  cloth(ctx, 'M-3 -1.8 C-1.6 -4.6 2.4 -4 3.2 -1 C3.6 1.8 0.8 4 -1.8 2.8 C-3.8 1.8 -4 -0.2 -3 -1.8 Z', fill, sprites);
+  strokes(ctx, 'M1.8 -2.4 C-0.2 -1.4 -1.4 0 -1.8 1.8 M2.6 0.2 C1.4 0.6 0.6 1.4 0.4 2.6', ink, 1);
+  ctx.restore();
 }
 
 const necks = {
@@ -200,11 +211,9 @@ const necks = {
     shape(ctx, 'M5 -29 L11 -29 L11 -23 L5 -23 Z', paper);
   },
   bandana(ctx, sprites, { drape = 0 } = {}) {
-    const down = downhill(ctx);
-    const lean = down * (1 - smooth(2, Math.PI, Math.abs(down)));
+    const lean = downhill(ctx);
     const swing = lean * (lean > 0 ? 0.94 : 0.45) + drape;
     const hung = (x, y, share = 1) => around([9, -20], [x, y], -swing * share);
-    const loose = (x, y) => around(KNOT, [x, y], -lean - drape * 1.5);
     const tip = hung(16, 14);
     const bib = `M-15 -27 C-8 -21 6 -18 17.4 -23 C${hung(25, -16, 0.4)} ${hung(25.4, -2, 0.8)} ${tip} C${hung(6, 6, 0.9)} ${hung(-5, -9, 0.4)} -15 -23 Z`;
 
@@ -225,12 +234,8 @@ const necks = {
     strokes(ctx, `M7 -17 Q${hung(11, -12, 0.6)} ${hung(12.6, -6, 0.8)} M14 -18.6 Q${hung(17, -14, 0.5)} ${hung(17, -10, 0.7)}`, ink, 1);
     cloth(ctx, 'M-16 -30 C-8 -24 6 -22 17.4 -27 C19.4 -25.4 19.4 -22.4 17.8 -20.6 C6 -15.4 -8 -17.6 -16.4 -24 Z', aqua, sprites);
     strokes(ctx, 'M-11 -25.4 L-7.6 -21.6 M-4 -22.8 L-0.6 -19.4 M4 -22.4 L6.6 -19.2 M11.6 -23.6 L13.2 -20.6', ink, 1);
-    if (sprites) tuckIntoWool(ctx, sprites.tones);
-    [[loose(-29, -21), loose(-25, -12)], [loose(-22, -12), loose(-15, -9)]].forEach(([wide, end]) => {
-      cloth(ctx, `M${KNOT} Q${wide} ${end} Q${around(end, wide, -0.7)} ${KNOT} Z`, aqua, sprites);
-    });
-    cloth(ctx, 'M-19.4 -28.4 C-18 -31.2 -14 -30.6 -13.2 -27.6 C-12.8 -24.8 -15.6 -22.6 -18.2 -23.8 C-20.2 -24.8 -20.4 -26.8 -19.4 -28.4 Z', aqua, sprites);
-    strokes(ctx, 'M-14.6 -29 C-16.6 -28 -17.8 -26.6 -18.2 -24.8 M-13.8 -26.4 C-15 -26 -15.8 -25.2 -16 -24', ink, 1);
+    if (sprites) tuckIntoWool(ctx, sprites.tones, [[-13.4, -30], [-8.6, -26.4], [-2, -24.8], [3.2, -24.4], [9.8, -25.2], [14, -26.4], [18, -30]], 'L15 -32 Q2 -29 -11 -33');
+    tieKnot(ctx, { at: [-16.4, -26.6], size: 1, turn: -lean - drape * 1.5, fill: aqua }, sprites);
   },
   lei(ctx) {
     for (let i = 0; i < 8; i += 1) {
@@ -354,11 +359,29 @@ function racket(ctx, sprites, { feet, lift = 0, grip = 0 }) {
   ctx.restore();
 }
 
-const sweatband = (tint) => (ctx) => atCrown(ctx, () => shape(ctx, 'M-14 4 C-6 0 8 0 15 4 L15 10 C8 6 -6 6 -14 10 Z', tint));
+export const BROW = {
+  band: 'M-12.4 -19.6 Q3.8 -20.6 18.8 -25.4 C20.4 -24 20.6 -20.6 19.4 -18.6 Q3.8 -12.6 -12.2 -11.4 C-13.8 -13.6 -13.8 -17.4 -12.4 -19.6 Z',
+  wool: [[-11.2, -21.6], [-7.4, -19.9], [-3.4, -20.3], [1, -21], [5.4, -21.8], [9.2, -22.6], [13.6, -23.8], [17.6, -26]],
+  cover: 'L13.6 -26.2 L4 -24 L-9 -22.4',
+};
+
+const headband = (tint) => (ctx, sprites, { drape = 0 }) => {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (!sprites.tones.dark) shadow(ctx, BROW.band);
+  cloth(ctx, BROW.band, tint, sprites);
+  ctx.save();
+  ctx.clip(new Path2D(BROW.band));
+  strokes(ctx, 'M-13 -13.8 Q3.8 -15 21.4 -21.6', paper, 1.3);
+  strokes(ctx, 'M-12 -17.6 L-6.2 -17.4 M-12 -15.6 L-8 -15.5 M16.8 -25 L17.6 -18.4 M14.2 -23 L14.8 -20.4', ink, 0.9);
+  ctx.restore();
+  tuckIntoWool(ctx, sprites.tones, BROW.wool, BROW.cover);
+  tieKnot(ctx, { at: [-13, -15.4], size: 0.8, turn: -downhill(ctx) - drape * 1.5, fill: tint }, sprites);
+};
 
 export const PROPS = {
-  tennis: { hat: sweatband(blush), held: racket },
-  rival: { hat: sweatband(aqua), held: racket },
+  tennis: { hat: null, band: headband(blush), held: racket },
+  rival: { hat: null, band: headband(aqua), held: racket },
   popper: { face: faces.popper },
   partyHat: { hat: hats.party },
   panflute: { face: faces.panflute },

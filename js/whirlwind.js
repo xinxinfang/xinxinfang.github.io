@@ -1,6 +1,7 @@
 import { STANDING } from './alpaca.js';
 import { blend, bounce, gallop, idle, nap, rear } from './gaits.js';
 import { PALETTE, clamp, mix, random, smooth } from './ink.js';
+import { BROW, cloth, tuckIntoWool } from './outfits.js';
 
 const { ink, paper, blush, apricot, butter, sage, aqua, lilac, sand } = PALETTE;
 const FULL = Math.PI * 2;
@@ -356,24 +357,28 @@ function drawCirclet(ctx, sprites, { clock: t }) {
   if (size <= 0.02) return;
   const drag = clamp(fanTurn(t) - fanTurn(t - 0.12), -1, 1);
   ctx.save();
-  ctx.translate(6, -24);
-  ctx.rotate(0.1);
+  ctx.translate(4, -17);
   ctx.scale(size, size);
-  [[-5, 0], [5, 0.5]].forEach(([x, late]) => {
+  ctx.translate(-4, 17);
+  [[1, 0], [11, 0.5]].forEach(([x, late]) => {
     const wave = Math.sin(t * 4.2 - late * 2) * 8 - drag * 20;
     const plume = Array.from({ length: 12 }, (_, i) => {
       const s = i / 11;
-      return [x - s * s * 84 + Math.sin(s * 3 - t * 4.2 + late) * 5 * s, -6 - Math.sin(s * 2.15) * (58 + late * 16) + wave * s * s];
+      return [x - s * s * 84 + Math.sin(s * 3 - t * 4.2 + late) * 5 * s, -23 - Math.sin(s * 2.15) * (58 + late * 16) + wave * s * s];
     });
     brush(ctx, plume, 11, ink);
     brush(ctx, plume, 6, blush);
   });
-  outlined(ctx, new Path2D('M-14 5 C-6 1 8 1 15 5 L14.4 -2 C8 -5 -6 -5 -13.4 -2 Z'), butter, 2);
-  outlined(ctx, new Path2D('M0 -3 C-4 -9 -10 -7 -8 -2 C-6 1 -2 0 1 -3 C4 0 9 1 10 -2 C11 -7 5 -9 1 -3 Z'), butter, 1.7);
+  cloth(ctx, BROW.band, butter, sprites);
+  tuckIntoWool(ctx, sprites.tones, BROW.wool, BROW.cover);
+  ctx.translate(12.6, -20.6);
+  ctx.rotate(-0.28);
+  ctx.scale(0.74, 0.74);
+  cloth(ctx, 'M0 0 C-4 -6 -10 -4 -8 1 C-6 4 -2 3 1 0 C4 3 9 4 10 1 C11 -4 5 -6 1 0 Z', butter, sprites);
   ctx.restore();
 }
 
-const COSTUME = { held: drawHeldFan, hat: drawCirclet };
+const COSTUME = { held: drawHeldFan, hat: null, band: drawCirclet };
 
 const PUFFS = {
   behind: [[-88, 6, 20], [-62, -6, 28], [-24, -12, 34], [18, -10, 33], [56, -4, 28], [84, 8, 19]],

@@ -478,7 +478,7 @@ main h1:focus {
   }
 
   .home p {
-    max-width: 24rem;
+    max-width: 33rem;
     font-size: 1.25rem;
     line-height: 1.42;
   }
@@ -626,7 +626,22 @@ main h1:focus {
   }
 }
 
+@media (min-width: 72rem) and (max-width: 89.99rem) {
+  main.home {
+    padding-top: 6rem;
+  }
+
+  .home p {
+    max-width: 24rem;
+    font-size: 1.125rem;
+  }
+}
+
 @media (min-width: 72rem) and (max-width: 82rem) {
+  [data-stop="home"] {
+    --camera: 1700;
+  }
+
   [data-stop="experience"] {
     --camera: 7720;
   }

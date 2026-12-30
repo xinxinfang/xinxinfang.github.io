@@ -132,10 +132,11 @@ export class Herd {
       this.wake();
     }).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.wake());
-    this.canvas.addEventListener('pointermove', (event) => {
-      this.canvas.style.cursor = this.find(event) ? 'pointer' : '';
+    const stage = this.canvas.parentElement;
+    stage.addEventListener('pointermove', (event) => {
+      stage.style.cursor = this.find(event) ? 'pointer' : '';
     });
-    this.canvas.addEventListener('click', (event) => {
+    stage.addEventListener('click', (event) => {
       const alpaca = this.find(event);
       if (alpaca) this.perform(alpaca);
     });

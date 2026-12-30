@@ -63,6 +63,21 @@ function bust(pen, { x, y, scale, sprites, wear, pose = {} }) {
   pen.restore();
 }
 
+function checkers(pen, { squares, rows }) {
+  const step = (Math.PI * 2) / squares;
+  pen.fillStyle = ink;
+  rows.forEach(([outer, inner], row) => {
+    for (let i = 0; i < squares; i += 1) {
+      if ((i + row) % 2) continue;
+      pen.beginPath();
+      pen.arc(MIDDLE, MIDDLE, outer, i * step, (i + 1) * step);
+      pen.arc(MIDDLE, MIDDLE, inner, (i + 1) * step, i * step, true);
+      pen.closePath();
+      pen.fill();
+    }
+  });
+}
+
 export function drawChessPlate(canvas) {
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -75,19 +90,7 @@ export function drawChessPlate(canvas) {
     ],
   });
   rimFrame(pen);
-  const squares = 44;
-  const step = (Math.PI * 2) / squares;
-  pen.fillStyle = ink;
-  [[522, 472], [472, 422]].forEach(([outer, inner], row) => {
-    for (let i = 0; i < squares; i += 1) {
-      if ((i + row) % 2) continue;
-      pen.beginPath();
-      pen.arc(MIDDLE, MIDDLE, outer, i * step, (i + 1) * step);
-      pen.arc(MIDDLE, MIDDLE, inner, (i + 1) * step, i * step, true);
-      pen.closePath();
-      pen.fill();
-    }
-  });
+  checkers(pen, { squares: 44, rows: [[522, 472], [472, 422]] });
   chessGround(pen);
   const sprites = alpacaSprites({ fleece: 'cream', seed: 12, resolution: 13, grain: 1.7 });
   bust(pen, { x: MIDDLE - 14, y: 724, scale: 4.5, sprites, pose: { ear: 0.1 } });
@@ -298,6 +301,66 @@ function courtPortrait(pen) {
   });
   pen.lineWidth = 4;
   pen.stroke(box);
+}
+
+const ICON = { size: 256, outer: 592, inner: 436 };
+
+function iconPlate(canvas, { seed, tint, rim, sprites, place, wear }) {
+  canvas.width = ICON.size;
+  canvas.height = ICON.size;
+  const pen = canvas.getContext('2d');
+  pen.scale(ICON.size / SIZE, ICON.size / SIZE);
+  const { wash, dry } = watercolor({ width: SIZE, height: SIZE, paper: GLAZE, seed });
+  wash({ mask: annulus(ICON.inner + 40, 0), blur: 40, wander: 40, tint });
+  pen.save();
+  disc(pen, ICON.outer);
+  pen.clip();
+  pen.drawImage(dry(), 0, 0, SIZE, SIZE);
+  pen.restore();
+  pen.save();
+  disc(pen, ICON.inner);
+  pen.clip();
+  bust(pen, { ...place, sprites, wear });
+  pen.restore();
+  rim(pen);
+}
+
+export function drawPokerIcon(canvas) {
+  iconPlate(canvas, {
+    seed: 15,
+    tint: { colors: [blush, blush, lilac], hue: (x, y, bloom) => y / SIZE - 0.2 + bloom, amount: (x, y, bloom, back) => 0.9 + back },
+    sprites: alpacaSprites({ fleece: 'cream', seed: 21, resolution: 9, grain: 0.7 }),
+    place: { x: MIDDLE - 70, y: 1040, scale: 7.2 },
+    wear: PROPS.crown,
+    rim: (pen) => {
+      ring(pen, (ICON.outer + ICON.inner) / 2, ICON.outer - ICON.inner);
+      const tints = [GLAZE, blush, butter, aqua];
+      around(pen, 8, (ICON.outer + ICON.inner) / 2, (i) => {
+        pen.scale(2.9, 2.9);
+        pen.fillStyle = tints[i % 4];
+        pen.fill(new Path2D(Object.values(SUITS)[i % 4]));
+      });
+    },
+  });
+}
+
+export function drawChessIcon(canvas) {
+  iconPlate(canvas, {
+    seed: 4,
+    tint: { colors: [butter, apricot, butter], hue: (x, y, bloom) => y / SIZE - 0.2 + bloom, amount: (x, y, bloom, back) => 0.9 + back },
+    sprites: alpacaSprites({ fleece: 'cream', seed: 12, resolution: 9, grain: 0.7 }),
+    place: { x: MIDDLE - 70, y: 1080, scale: 8.2 },
+    rim: (pen) => {
+      pen.beginPath();
+      pen.arc(MIDDLE, MIDDLE, 560, 0, Math.PI * 2);
+      pen.arc(MIDDLE, MIDDLE, ICON.inner, 0, Math.PI * 2, true);
+      pen.fillStyle = GLAZE;
+      pen.fill();
+      checkers(pen, { squares: 20, rows: [[560, 498], [498, ICON.inner]] });
+      ring(pen, 573, 38);
+      ring(pen, ICON.inner, 20);
+    },
+  });
 }
 
 export function drawMark(canvas) {

@@ -1,6 +1,6 @@
 import { alpacaSprites, drawNeckAndHead, neckUnderlay } from '../js/alpaca.js';
 import { PALETTE, mix, random } from '../js/ink.js';
-import { PROPS } from '../js/outfits.js';
+import { OUTFITS, PROPS } from '../js/outfits.js';
 import { washShape, watercolor } from './watercolor.js';
 
 const SIZE = 1200;
@@ -303,6 +303,374 @@ function courtPortrait(pen) {
   pen.stroke(box);
 }
 
+const inked = (pen, shape, fill, weight = 7) => {
+  pen.strokeStyle = ink;
+  pen.lineWidth = weight;
+  pen.stroke(shape);
+  pen.fillStyle = fill;
+  pen.fill(shape);
+};
+
+const letters = (size) => `italic 500 ${size}px "STIX Two Text", "Newsreader", Georgia, serif`;
+
+const CLAIMS = {
+  scholar: { x: 600, y: 377, r: 146, tint: blush, needs: ['sum', 'limit'] },
+  sum: { x: 462, y: 646, r: 60, sign: 'Σ', size: 74, tint: aqua, needs: ['least', 'near'] },
+  limit: { x: 738, y: 646, r: 60, sign: 'lim', size: 50, tint: aqua, needs: ['near', 'line'] },
+  least: { x: 424, y: 838, r: 50, sign: 'sup', size: 40, tint: butter, needs: [], square: true },
+  near: { x: 600, y: 872, r: 50, sign: 'ε', size: 70, tint: butter, needs: [], square: true },
+  line: { x: 776, y: 838, r: 50, sign: 'ℝ', size: 62, tint: lilac, needs: [], square: true },
+};
+const BYSTANDERS = {
+  high: { x: 846, y: 440, r: 28 },
+  far: { x: 898, y: 560, r: 32 },
+};
+
+function claimShape({ x, y, r, square }, grow = 0) {
+  const shape = new Path2D();
+  if (square) shape.roundRect(x - r - grow, y - r - grow, (r + grow) * 2, (r + grow) * 2, 20 + grow);
+  else shape.arc(x, y, r + grow, 0, Math.PI * 2);
+  return shape;
+}
+
+function edgeOf({ r, square }, dx, dy) {
+  return square ? Math.min(r / Math.max(Math.abs(dx), Math.abs(dy)), r * 1.26) : r;
+}
+
+function thread(pen, from, to) {
+  const span = Math.hypot(to.x - from.x, to.y - from.y);
+  const [dx, dy] = [(to.x - from.x) / span, (to.y - from.y) / span];
+  const leave = edgeOf(from, dx, dy);
+  const reach = span - edgeOf(to, dx, dy) - 9;
+  const start = [from.x + dx * leave, from.y + dy * leave];
+  const end = [from.x + dx * reach, from.y + dy * reach];
+  const bow = Math.sign(dx) * -0.12 * (reach - leave);
+  const bend = [(start[0] + end[0]) / 2 - dy * bow, (start[1] + end[1]) / 2 + dx * bow];
+  const turn = Math.atan2(end[1] - bend[1], end[0] - bend[0]);
+  const neck = [end[0] - Math.cos(turn) * 20, end[1] - Math.sin(turn) * 20];
+  [[GLAZE, 19], [ink, 7]].forEach(([tint, weight]) => {
+    pen.beginPath();
+    pen.moveTo(...start);
+    pen.quadraticCurveTo(...bend, ...neck);
+    pen.strokeStyle = tint;
+    pen.lineWidth = weight;
+    pen.stroke();
+  });
+  const head = new Path2D('M0 0 Q-20 -6 -34 -18 Q-25 0 -34 18 Q-20 6 0 0 Z');
+  pen.save();
+  pen.translate(...end);
+  pen.rotate(turn);
+  pen.strokeStyle = GLAZE;
+  pen.lineWidth = 11;
+  pen.lineJoin = 'round';
+  pen.stroke(head);
+  pen.fillStyle = ink;
+  pen.fill(head);
+  pen.restore();
+}
+
+function claim(pen, one) {
+  inked(pen, claimShape(one), one.tint);
+  pen.save();
+  pen.clip(claimShape(one));
+  pen.strokeStyle = ink;
+  pen.lineWidth = 2.6;
+  for (let i = 0; i < 5; i += 1) {
+    const x = one.x + one.r * mix(one.square ? 0.8 : 0.68, 0.95, Math.sqrt(i / 4));
+    pen.beginPath();
+    pen.moveTo(x, one.y - one.r);
+    pen.quadraticCurveTo(x + 5, one.y, x, one.y + one.r);
+    pen.stroke();
+  }
+  pen.restore();
+  inked(pen, claimShape(one, -12), GLAZE, 2.6);
+  pen.fillStyle = ink;
+  pen.font = letters(one.size);
+  pen.textAlign = 'center';
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = pen.measureText(one.sign);
+  pen.fillText(one.sign, one.x, one.y + (up - down) / 2);
+}
+
+function bystander(pen, one, target) {
+  pen.setLineDash([3, 12]);
+  pen.lineCap = 'round';
+  pen.strokeStyle = ink;
+  pen.lineWidth = 4;
+  pen.beginPath();
+  pen.moveTo(one.x, one.y);
+  pen.lineTo(target.x, target.y);
+  pen.stroke();
+  pen.setLineDash([]);
+  inked(pen, claimShape(one), GLAZE, 4);
+}
+
+function lattice(pen, { count, outer, inner, dots, weight }) {
+  const step = (Math.PI * 2) / count;
+  const at = (i) => {
+    const radius = i % 2 ? inner : outer;
+    return [MIDDLE + Math.sin(i * step) * radius, MIDDLE - Math.cos(i * step) * radius];
+  };
+  pen.strokeStyle = ink;
+  pen.lineWidth = weight;
+  for (let i = 0; i < count; i += 1) {
+    [1, 2].forEach((reach) => {
+      pen.beginPath();
+      pen.moveTo(...at(i));
+      pen.lineTo(...at(i + reach));
+      pen.stroke();
+    });
+  }
+  const tints = [blush, butter, aqua, GLAZE];
+  for (let i = 0; i < count; i += 1) {
+    const shape = new Path2D();
+    shape.arc(...at(i), dots, 0, Math.PI * 2);
+    inked(pen, shape, i % 2 ? ink : tints[(i / 2) % 4], weight);
+  }
+}
+
+export function drawTexgraphPlate(canvas) {
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const pen = canvas.getContext('2d');
+  porcelain(pen, {
+    seed: 27,
+    washes: [
+      { mask: annulus(545, 400), blur: 16, wander: 16, tint: { colors: [lilac, aqua, sage], hue: (x, y, bloom) => y / SIZE + bloom, amount: (x, y, bloom, back) => 0.62 + back } },
+      { mask: annulus(380, 0), blur: 50, wander: 50, tint: { colors: [blush, apricot, butter], hue: (x, y, bloom) => y / SIZE - 0.1 + bloom, amount: (x, y, bloom, back) => 0.42 + back * 1.2 } },
+    ],
+  });
+  rimFrame(pen);
+  lattice(pen, { count: 40, outer: 502, inner: 442, dots: 13, weight: 5 });
+  bystander(pen, BYSTANDERS.high, CLAIMS.scholar);
+  bystander(pen, BYSTANDERS.far, CLAIMS.limit);
+  Object.values(CLAIMS).forEach((one) => one.needs.forEach((name) => thread(pen, CLAIMS[name], one)));
+  const { scholar, ...rest } = CLAIMS;
+  Object.values(rest).forEach((one) => claim(pen, one));
+  portrait(pen, scholar);
+}
+
+function spectacles(ctx) {
+  const lens = (x, y, wide, tall) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, wide, tall, 0.06, 0, Math.PI * 2);
+    ctx.strokeStyle = GLAZE;
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+  };
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.7;
+  ctx.stroke(new Path2D('M6.4 -11 C2 -12.4 -2 -13 -6.4 -12.6 M18.8 -11.4 C19.6 -12.6 20.6 -12.8 21.4 -12'));
+  lens(23.2, -10.4, 2.6, 4.6);
+  lens(12.8, -10.4, 6.4, 6.2);
+}
+
+function portrait(pen, one) {
+  inked(pen, claimShape(one), one.tint);
+  const frame = claimShape(one, -15);
+  inked(pen, frame, aqua, 4);
+  pen.save();
+  pen.clip(frame);
+  const rand = random(8);
+  pen.strokeStyle = GLAZE;
+  pen.lineWidth = 2.4;
+  for (let i = 0; i < 30; i += 1) {
+    const x = one.x + rand.between(-one.r, one.r);
+    const y = one.y + rand.between(-one.r, one.r);
+    pen.beginPath();
+    pen.moveTo(x - 5, y);
+    pen.lineTo(x + 5, y);
+    pen.moveTo(x, y - 5);
+    pen.lineTo(x, y + 5);
+    pen.stroke();
+  }
+  const sprites = alpacaSprites({ fleece: 'cream', seed: 12, resolution: 9, grain: 1.4 });
+  bust(pen, { x: one.x - 30, y: one.y + 184, scale: 3, sprites, wear: { face: spectacles } });
+  pen.restore();
+  pen.strokeStyle = ink;
+  pen.lineWidth = 4;
+  pen.stroke(frame);
+}
+
+function sheet(pen, { x, y, turn, tint = GLAZE, w = 292, h = 400 }, draw) {
+  pen.save();
+  pen.translate(x, y);
+  pen.rotate(turn);
+  const fold = 54;
+  const page = new Path2D();
+  page.moveTo(-w / 2 + 14, -h / 2);
+  page.lineTo(w / 2 - fold, -h / 2);
+  page.lineTo(w / 2, -h / 2 + fold);
+  page.lineTo(w / 2, h / 2);
+  page.lineTo(-w / 2, h / 2);
+  page.lineTo(-w / 2, -h / 2 + 14);
+  page.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + 14, -h / 2);
+  inked(pen, page, tint);
+  const corner = new Path2D();
+  corner.moveTo(w / 2 - fold, -h / 2);
+  corner.quadraticCurveTo(w / 2 - fold + 8, -h / 2 + fold - 14, w / 2 - fold - 4, -h / 2 + fold + 4);
+  corner.quadraticCurveTo(w / 2 - 16, -h / 2 + fold - 8, w / 2, -h / 2 + fold);
+  corner.closePath();
+  inked(pen, corner, GLAZE, 5);
+  draw(-w / 2, -h / 2, w);
+  pen.restore();
+}
+
+function rules(pen, x, y, widths, gap = 26) {
+  pen.strokeStyle = ink;
+  pen.lineWidth = 4;
+  pen.lineCap = 'round';
+  widths.forEach((wide, i) => {
+    pen.beginPath();
+    pen.moveTo(x, y + i * gap);
+    pen.lineTo(x + wide, y + i * gap);
+    pen.stroke();
+  });
+}
+
+function lecture(pen, left, top, w) {
+  const screen = new Path2D();
+  screen.roundRect(left + 32, top + 70, w - 64, 128, 12);
+  inked(pen, screen, aqua, 5);
+  const play = new Path2D(`M ${left + w - 104} ${top + 104} L ${left + w - 56} ${top + 134} L ${left + w - 104} ${top + 164} Z`);
+  pen.lineJoin = 'round';
+  inked(pen, play, GLAZE, 5);
+  rules(pen, left + 34, top + 226, [170, 214]);
+}
+
+function homework(pen, left, top) {
+  [0, 1, 2].forEach((i) => {
+    const y = top + 82 + i * 56;
+    const box = new Path2D();
+    box.roundRect(left + 34, y - 17, 34, 34, 6);
+    inked(pen, box, i < 2 ? butter : GLAZE, 4.5);
+    rules(pen, left + 90, y, [i === 1 ? 118 : 150]);
+    if (i === 2) return;
+    pen.beginPath();
+    pen.moveTo(left + 41, y - 2);
+    pen.lineTo(left + 50, y + 9);
+    pen.quadraticCurveTo(left + 60, y - 14, left + 78, y - 26);
+    pen.lineWidth = 6;
+    pen.stroke();
+  });
+}
+
+function folder(pen) {
+  const { x, y, w, h } = { x: MIDDLE - 256, y: 640, w: 512, h: 244 };
+  const front = new Path2D();
+  front.moveTo(x, y + 26);
+  front.quadraticCurveTo(x, y, x + 26, y);
+  front.lineTo(x + 176, y);
+  front.quadraticCurveTo(x + 196, y, x + 206, y + 18);
+  front.quadraticCurveTo(x + 216, y + 38, x + 238, y + 38);
+  front.lineTo(x + w - 24, y + 38);
+  front.quadraticCurveTo(x + w, y + 38, x + w - 2, y + 64);
+  front.lineTo(x + w - 22, y + h - 24);
+  front.quadraticCurveTo(x + w - 24, y + h, x + w - 48, y + h);
+  front.lineTo(x + 48, y + h);
+  front.quadraticCurveTo(x + 24, y + h, x + 22, y + h - 24);
+  front.closePath();
+  inked(pen, front, apricot);
+  pen.save();
+  pen.clip(front);
+  pen.strokeStyle = ink;
+  pen.lineWidth = 2.6;
+  for (let i = 0; i < 20; i += 1) {
+    const px = x + w * mix(0.8, 1, Math.sqrt(i / 19));
+    pen.beginPath();
+    pen.moveTo(px, y + 30);
+    pen.lineTo(px - 20, y + h);
+    pen.stroke();
+  }
+  pen.restore();
+  return { x, y, w, h };
+}
+
+function cord(pen, { x, y, w, h }) {
+  const along = new Path2D(`M ${x + 12} ${y + 138} C ${x + 150} ${y + 154} ${x + w - 150} ${y + 154} ${x + w - 12} ${y + 138}`);
+  const down = new Path2D(`M ${MIDDLE} ${y + 41} C ${MIDDLE - 5} ${y + 90} ${MIDDLE + 5} ${y + 190} ${MIDDLE} ${y + h - 3}`);
+  const tails = [
+    `M ${MIDDLE} ${y + 150} C ${MIDDLE - 24} ${y + 180} ${MIDDLE - 40} ${y + 196} ${MIDDLE - 66} ${y + 218}`,
+    `M ${MIDDLE} ${y + 150} C ${MIDDLE + 22} ${y + 184} ${MIDDLE + 44} ${y + 194} ${MIDDLE + 60} ${y + 222}`,
+  ].map((path) => new Path2D(path));
+  const loops = [
+    `M ${MIDDLE} ${y + 150} C ${MIDDLE - 40} ${y + 84} ${MIDDLE - 118} ${y + 82} ${MIDDLE - 112} ${y + 130} C ${MIDDLE - 108} ${y + 170} ${MIDDLE - 44} ${y + 166} ${MIDDLE} ${y + 150} Z`,
+    `M ${MIDDLE} ${y + 150} C ${MIDDLE + 40} ${y + 84} ${MIDDLE + 118} ${y + 82} ${MIDDLE + 112} ${y + 130} C ${MIDDLE + 108} ${y + 170} ${MIDDLE + 44} ${y + 166} ${MIDDLE} ${y + 150} Z`,
+  ].map((path) => new Path2D(path));
+  [[ink, 21], [blush, 10]].forEach(([tint, weight]) => {
+    pen.strokeStyle = tint;
+    pen.lineWidth = weight;
+    pen.lineCap = 'butt';
+    [along, down].forEach((path) => pen.stroke(path));
+    pen.lineCap = 'round';
+    [...tails, ...loops].forEach((path) => pen.stroke(path));
+  });
+  const knot = new Path2D();
+  knot.roundRect(MIDDLE - 21, y + 130, 42, 40, 15);
+  inked(pen, knot, blush, 11);
+}
+
+function pencil(pen, tint, size = 1) {
+  pen.save();
+  pen.scale(size, size);
+  const part = (path, fill) => {
+    pen.fillStyle = fill;
+    pen.fill(new Path2D(path));
+  };
+  part('M-44 -11 L26 -11 L26 11 L-44 11 Z', tint);
+  part('M-60 -11 Q-66 -11 -66 -4 L-66 4 Q-66 11 -60 11 L-52 11 L-52 -11 Z', GLAZE);
+  part('M-49 -11 L-47 -11 L-47 11 L-49 11 Z', GLAZE);
+  part('M29 -11 L56 -3.4 L56 3.4 L29 11 Z', GLAZE);
+  part('M59 -2.6 L67 0 L59 2.6 Z', GLAZE);
+  pen.strokeStyle = ink;
+  pen.lineWidth = 2.4;
+  pen.beginPath();
+  pen.moveTo(-44, -3.6);
+  pen.lineTo(26, -3.6);
+  pen.moveTo(-44, 3.6);
+  pen.lineTo(26, 3.6);
+  pen.stroke();
+  pen.restore();
+}
+
+export function drawSyllabundlePlate(canvas) {
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const pen = canvas.getContext('2d');
+  porcelain(pen, {
+    seed: 33,
+    washes: [
+      { mask: annulus(380, 0), blur: 50, wander: 50, tint: { colors: [aqua, sage, butter], hue: (x, y, bloom) => y / SIZE - 0.1 + bloom, amount: (x, y, bloom, back) => 0.48 + back * 1.2 } },
+    ],
+  });
+  pen.fillStyle = ink;
+  pen.beginPath();
+  pen.arc(MIDDLE, MIDDLE, 530, 0, Math.PI * 2);
+  pen.arc(MIDDLE, MIDDLE, 414, 0, Math.PI * 2, true);
+  pen.fill();
+  rimFrame(pen);
+  const tints = [blush, butter, aqua];
+  around(pen, 15, 472, (i) => pencil(pen, tints[i % 3], 1.08));
+  around(pen, 15, 472, () => {
+    pen.rotate(Math.PI / 15);
+    pen.fillStyle = GLAZE;
+    [-20, 0, 20].forEach((y) => {
+      pen.beginPath();
+      pen.arc(98 - Math.abs(y) * 0.06, y + 10, y ? 3.4 : 5.4, 0, Math.PI * 2);
+      pen.fill();
+    });
+  });
+  sheet(pen, { x: MIDDLE - 166, y: 566, turn: -0.26 }, (left, top) => homework(pen, left, top));
+  sheet(pen, { x: MIDDLE + 166, y: 566, turn: 0.26 }, (left, top, w) => lecture(pen, left, top, w));
+  const sprites = alpacaSprites({ fleece: 'cream', seed: 12, resolution: 13, grain: 1.7 });
+  const butler = OUTFITS.find(({ face }) => face);
+  bust(pen, { x: MIDDLE - 30, y: 704, scale: 4.4, sprites, wear: { neck: butler.neck, face: butler.face } });
+  cord(pen, folder(pen));
+}
+
 const ICON = { size: 256, outer: 592, inner: 436 };
 
 function iconPlate(canvas, { seed, tint, rim, sprites, place, wear }) {
@@ -359,6 +727,45 @@ export function drawChessIcon(canvas) {
       checkers(pen, { squares: 20, rows: [[560, 498], [498, ICON.inner]] });
       ring(pen, 573, 38);
       ring(pen, ICON.inner, 20);
+    },
+  });
+}
+
+export function drawTexgraphIcon(canvas) {
+  iconPlate(canvas, {
+    seed: 27,
+    tint: { colors: [aqua, lilac, aqua], hue: (x, y, bloom) => y / SIZE - 0.2 + bloom, amount: (x, y, bloom, back) => 0.9 + back },
+    sprites: alpacaSprites({ fleece: 'cream', seed: 12, resolution: 9, grain: 0.7 }),
+    place: { x: MIDDLE - 90, y: 1090, scale: 8.2 },
+    wear: { face: spectacles },
+    rim: (pen) => {
+      ring(pen, (ICON.outer + ICON.inner) / 2, ICON.outer - ICON.inner);
+      const tints = [GLAZE, blush, butter, aqua];
+      pen.strokeStyle = GLAZE;
+      pen.lineWidth = 16;
+      disc(pen, (ICON.outer + ICON.inner) / 2);
+      pen.stroke();
+      around(pen, 12, (ICON.outer + ICON.inner) / 2, (i) => {
+        const dot = new Path2D();
+        dot.arc(0, 0, 38, 0, Math.PI * 2);
+        inked(pen, dot, tints[i % 4], 34);
+      });
+    },
+  });
+}
+
+export function drawSyllabundleIcon(canvas) {
+  const { neck, face } = OUTFITS.find((outfit) => outfit.face);
+  iconPlate(canvas, {
+    seed: 33,
+    tint: { colors: [apricot, butter, apricot], hue: (x, y, bloom) => y / SIZE - 0.2 + bloom, amount: (x, y, bloom, back) => 0.8 + back },
+    sprites: alpacaSprites({ fleece: 'cream', seed: 12, resolution: 9, grain: 0.7 }),
+    place: { x: MIDDLE - 80, y: 1010, scale: 7.2 },
+    wear: { neck, face },
+    rim: (pen) => {
+      ring(pen, (ICON.outer + ICON.inner) / 2, ICON.outer - ICON.inner);
+      const tints = [blush, butter, aqua];
+      around(pen, 6, (ICON.outer + ICON.inner) / 2, (i) => pencil(pen, tints[i % 3], 2.9));
     },
   });
 }

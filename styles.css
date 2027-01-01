@@ -364,7 +364,7 @@ main h1:focus {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.plates img {
+.plate img {
   display: block;
   width: 100%;
   height: auto;
@@ -413,6 +413,17 @@ main h1:focus {
   margin-top: 0.5rem;
 }
 
+.shot {
+  display: block;
+  width: min(100%, 30rem);
+  height: auto;
+  margin-top: 1rem;
+  border-radius: 0.5rem;
+  outline: 1px solid rgb(0 0 0 / 0.1);
+  outline-offset: -1px;
+  box-shadow: 0 0.9rem 1.2rem rgb(10 24 80 / 0.24);
+}
+
 .turning {
   --size: min(56vw, 19rem);
   --reach: calc(var(--size) * 0.9);
@@ -454,7 +465,7 @@ main h1:focus {
 }
 
 .turning article > div {
-  grid-area: 2 / 1;
+  grid-area: 3 / 1;
   align-self: start;
   opacity: 0;
   visibility: hidden;
@@ -471,7 +482,7 @@ main h1:focus {
 
 .turners {
   display: flex;
-  grid-area: 3 / 1;
+  grid-area: 2 / 1;
   gap: 0.25rem;
   margin-left: -0.6rem;
 }
@@ -599,7 +610,7 @@ main h1:focus {
   }
 
   main > :not(.spoken, .plates, .climb),
-  .plates article > div,
+  .plates article > div > *,
   .turners,
   .climb .when,
   .climb li > div {
@@ -624,6 +635,11 @@ main h1:focus {
     padding: 8rem var(--edge) calc(560 * var(--unit));
   }
 
+  .projects {
+    align-content: start;
+    padding-top: 9rem;
+  }
+
   .plates {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: clamp(1.5rem, 3vw, 3.5rem);
@@ -640,24 +656,39 @@ main h1:focus {
   .plates.turning {
     --size: min(19vw, 31svh, 18rem);
     --reach: calc(var(--size) * 1.02);
-    grid-template: auto auto / minmax(0, 1.35fr) minmax(0, 1fr);
-    align-content: center;
+    --beside: 3.75rem;
+    grid-template: var(--beside) auto / minmax(0, 1.35fr) minmax(0, 1fr);
     row-gap: 0;
+    margin-top: calc(-1 * var(--beside));
   }
 
   .turning .plate {
-    grid-area: 1 / 1 / 3;
+    grid-area: 2 / 1;
     align-self: center;
   }
 
   .turning article > div {
-    grid-area: 1 / 2;
+    grid-area: 1 / 2 / 3;
+  }
+
+  .turning h2 {
+    padding-right: 6.5rem;
   }
 
   .turners {
-    grid-area: 2 / 2;
-    align-self: start;
-    margin-top: 0.75rem;
+    grid-area: 1 / 2;
+    place-self: start end;
+    margin-top: -0.25rem;
+  }
+
+  .plates:not(.turning) .shot {
+    display: none;
+  }
+
+  .plates article > div > .shot {
+    z-index: 1;
+    width: min(100%, 28rem, 48svh);
+    margin-top: 0.875rem;
   }
 
   .plates p {
@@ -846,6 +877,19 @@ main h1:focus {
 
   .plates h2 {
     margin-top: 1.25rem;
+  }
+
+  .plates.turning {
+    row-gap: 0;
+  }
+
+  .turners {
+    justify-self: center;
+    margin: 1.25rem 0 0;
+  }
+
+  .turning h2 {
+    margin-top: 0.75rem;
   }
 
   .climb {

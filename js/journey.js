@@ -78,6 +78,7 @@ export class Journey {
     const legs = Math.abs(STOPS.indexOf(stop) - STOPS.indexOf(this.stop));
     const seconds = this.still ? 0 : 0.9 + legs * 0.35;
     this.stop = stop;
+    this.markerWatch?.disconnect();
     const old = document.querySelector('main');
     const leaving = old.animate({ opacity: 0 }, { duration: this.still ? 0 : FADE_OUT, easing: 'ease-out', fill: 'forwards' });
     window.scrollTo({ top: 0, behavior: 'instant' });
